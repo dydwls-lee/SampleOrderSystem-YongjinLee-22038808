@@ -90,15 +90,17 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 **구현 목표**: `RESERVED` 목록 조회, 승인 시 재고 확인 후 `CONFIRMED`/`PRODUCING` 자동 분기, 거절 시 `REJECTED` 처리가 실제 데이터로 동작하도록 조립.
 
 **확인 체크리스트**
-- [ ] 재고 충분한 주문 승인 시 `CONFIRMED` + 재고 차감
-- [ ] 재고 부족한 주문 승인 시 `PRODUCING` + 생산 큐 등록 (실 생산량/총 생산시간 계산값 확인)
-- [ ] 거절 시 `REJECTED`로 전이
+- [x] 재고 충분한 주문 승인 시 `CONFIRMED` + 재고 차감 — scenario-tester가 실제 통합 코드 경로로 확인 (100→90)
+- [x] 재고 부족한 주문 승인 시 `PRODUCING` + 생산 큐 등록 — 공식값 검증 완료 (실생산량 20, 총생산시간 100 = `ceil(10/0.5)`, `5×20`)
+- [x] 거절 시 `REJECTED`로 전이 — `orders.json` 반영 확인
 
-**compliance-reviewer 체크포인트**: 생산 계산 공식(`실생산량 = ceil(부족분/수율)`, `총생산시간 = 평균생산시간 × 실생산량`)이 루트 PRD와 일치하게 적용되는지.
+**compliance-reviewer 체크포인트**: ✅ PASS — 승인/거절 컨트롤러가 실제 JSON 어댑터에 정상 연결됨, 생산 계산 공식이 루트 PRD와 정확히 일치하며 통합 계층에서 변형 없음, `ApprovalController`와 `ProductionScheduler`가 `App.__init__`에서 단 한 번 생성된 동일한 `ProductionQueue` 인스턴스를 공유함을 확인(Step 1 자동완료 스케줄러와의 교차 검증), 재고 부족 분기에서 이중 차감 위험 없음.
 
-**scenario-tester 체크포인트**: "재고충분 승인 → CONFIRMED", "재고부족 승인 → PRODUCING+큐등록", "거절 → REJECTED" 3가지 시나리오.
+**scenario-tester 체크포인트**: ✅ PASS — 13개 체크 전부 통과(재고충분→CONFIRMED, 재고부족→PRODUCING+큐등록+공식값 일치, 거절→REJECTED 영속화, Step 1 스케줄러가 실제로 job을 완료 처리하는 교차검증까지).
 
-상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 예정)
+**추가 반영 사항 (이 스텝 확인 중 발견 및 추가)**: 사람 파트너가 확인 중 REJECTED 처리한 주문을 콘솔에서 볼 방법이 없다는 것을 발견. 결정 근거: [DECISIONS.md](DECISIONS.md) "REJECTED 주문을 콘솔에서 직접 조회하는 방법". `console-mvc`에 7번째 메뉴 "주문 이력 조회"(`HistoryController`, REJECTED 포함 전체 조회 + 상태별 필터)를 신규 추가하고 통합 계층(`app_wiring.py`)에서 실제 JSON 저장소로 연결. TDD로 구현, `console-mvc` 92개 테스트 + 루트 통합 36개 테스트 모두 통과(`[ACTION]` 커밋 `263a1ee`, `fa83a93`). 기존 "모니터링" 메뉴의 REJECTED 제외 규칙은 그대로 유지됨을 함께 확인. 사람 파트너가 `python run.py`로 실제 동작 확인 완료.
+
+상태: ✅ 완료 (사람 확인 완료 — 원 스코프 3항목 + 추가 기능 "주문 이력 조회" 모두 포함)
 
 ### Step 2-4 — 생산라인 조회 + 생산완료 자동전이 통합
 
@@ -156,23 +158,6 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 **scenario-tester 체크포인트**: "dummy-data-generator로 데이터 생성 → 메인 앱에서 조회 → data-monitor에서도 동일 데이터 확인" 시나리오.
 
 상태: ⬜ 대기
-
-### Step 2-8 — 주문 이력 조회 메뉴 추가 (신규 기능)
-
-Step 2-3 확인 중 사용자 요청으로 추가된 기능. 결정 근거: [DECISIONS.md](DECISIONS.md) "REJECTED 주문을 콘솔에서 직접 조회하는 방법".
-
-**구현 목표**: `console-mvc`에 7번째 메뉴 "주문 이력 조회"를 추가해 상태 무관(REJECTED 포함) 전체 주문 목록/상태별 필터 조회를 제공하고, 통합 계층에서 실제 JSON 저장소로 wiring.
-
-**확인 체크리스트**
-- [x] `console-mvc`에 `HistoryController` 추가, 메인 메뉴 7번에 연결, 92개 테스트 통과 (`[ACTION] 263a1ee`)
-- [x] 통합 계층(`app_wiring.py`)에서 `HistoryController`가 실제 JSON 어댑터를 사용하는지 테스트로 확인 (`[ACTION] fa83a93`) — REJECTED 주문이 실제로 조회됨을 확인
-- [ ] (사람) 실제 콘솔 앱에서 7번 메뉴로 REJECTED 주문이 보이는지 직접 확인
-
-**compliance-reviewer 체크포인트**: 기존 "모니터링" 메뉴의 REJECTED 제외 규칙이 이번 변경으로 훼손되지 않았는지 (두 메뉴가 독립적으로 동작하는지).
-
-**scenario-tester 체크포인트**: "시료 등록 → 주문 → 거절 → 주문 이력 조회에서 REJECTED로 표시 확인 → 모니터링 메뉴에서는 집계 제외 유지 확인" 시나리오.
-
-상태: 🔄 진행 중 (구현 완료, compliance-reviewer/scenario-tester 실행 예정)
 
 ---
 
