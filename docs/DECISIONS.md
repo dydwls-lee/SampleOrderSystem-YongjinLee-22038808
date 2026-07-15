@@ -12,7 +12,56 @@
 
 ## 대기 중 (Pending)
 
-_(현재 없음)_
+### [2026-07-15] 4개 서브모듈을 하나의 실행 앱으로 묶는 방식
+
+- **배경**: 각 서브모듈은 독립된 git 저장소이자 독립된 Python 패키지(`console-mvc`의 `model`/`controller`/`view`, `data_persistence`, `data_monitor`, `dummy_data_generator`)다. `integration-builder`가 실제로 착수하기 전에 이들을 어떻게 하나의 실행 앱으로 묶을지 정해야 한다. 참고로 루트에 구현 이전부터 존재하던(누가 만들었는지 불명확한) `pyproject.toml`(`name = "sampleordersystem-yongjinlee-22038808"`, `dependencies = []`)이 하나 있다.
+- **선택지**:
+  - (A) 각 서브모듈을 로컬 editable 패키지로 설치(`pip install -e modules/xxx`)해서 root에서 import
+  - (B) 서브모듈 코드를 root repo 안으로 복사/vendor
+  - (C) `PYTHONPATH`에 각 모듈의 `src`/루트를 추가해서 참조만
+  - 부수 질문: 기존 루트 `pyproject.toml`을 (A) 방식의 시작점으로 채택할지, 출처를 먼저 확인할지
+- **결정**: (C) 형식으로 구현하되, 각 모듈에 Interface class 를 생성해서 메인 프로젝트는 해당 class 만 import 하여 사용하는 방식으로 구현
+
+### [2026-07-15] 생산완료(PRODUCING → CONFIRMED) 트리거 방식
+
+- **배경**: 담당 주체는 결정됨(메인 프로젝트/통합 계층, 위 "생산 완료 전이의 담당 모듈 미정" 항목 참조). 그러나 *어떻게* 트리거할지는 아직 정해지지 않았다.
+- **선택지**:
+  - (A) 콘솔에 "생산 완료 처리" 같은 새 메뉴/액션을 추가해 담당자가 수동으로 완료 처리
+  - (B) 생산 큐의 예상 완료 시간이 지나면 자동으로 전이 (시간 시뮬레이션 필요)
+  - (C) 그 외 방식
+- **결정**: B.
+
+### [2026-07-15] data-monitor에 재고 여유/부족/고갈 분류 추가 여부
+
+- **배경**: `data-monitor` 구현 후 `test-reviewer`가 발견 — 모듈 PRD는 "현재 재고"만 요구하고 여유/부족/고갈 분류(루트 PRD §3)는 요구하지 않아 구현되지 않음(결함 아님, 범위 내). 관리자 도구 편의상 이 분류를 `data-monitor`에도 추가할지는 별도 결정 사항.
+- **선택지**:
+  - (A) 현재처럼 재고 수량만 표시 (범위 유지)
+  - (B) `data-monitor`에도 여유/부족/고갈 분류를 추가 (PRD 확장 필요)
+- **결정**: B. 여유/부족/고갈은 default로 1000/300/0 으로 분류. 이 값은 console (command)를 통해 변경할 수 있도록 하기.
+
+### [2026-07-15] 참조무결성 검증 코드의 위치
+
+- **배경**: sampleId 참조무결성 검증 주체는 결정됨(메인 프로젝트/통합 계층). 그러나 실제로 어느 코드 계층에 넣을지는 미정.
+- **선택지**:
+  - (A) 통합 계층에 별도 "주문 생성 서비스" 계층을 새로 만들어 그 안에서 검증
+  - (B) `console-mvc`의 `order_controller`를 감싸는 통합용 wrapper를 만들어 그 안에서 검증
+- **결정**: A
+
+### [2026-07-15] data-persistence 저장 경로 고정 방식
+
+- **배경**: `integration-builder`가 절대/저장소-루트 기준 고정 경로로 pin하기로 결정됨. 구체적 방식은 미정.
+- **선택지**:
+  - (A) 코드에 절대/저장소-루트 상대경로 하드코딩
+  - (B) 환경변수나 설정 파일로 지정 가능하게 구성
+- **결정**: 현 repo 안 경로로 하드코딩
+
+### [2026-07-15] compliance-reviewer/scenario-tester 실행 시점
+
+- **배경**: `docs/HARNESS.md`는 "모든 모듈이 갖춰지지 않아도 부분 통합 가능 — main이 순서를 지정"이라고만 되어 있고 구체적 기준은 없다.
+- **선택지**:
+  - (A) 4개 모듈이 모두 통합된 뒤 한 번에 compliance-reviewer/scenario-tester 실행
+  - (B) `data-persistence`만 먼저 연결된 부분 통합 상태에서도 중간 점검(compliance-reviewer) 실행
+- **결정**: A
 
 ---
 
