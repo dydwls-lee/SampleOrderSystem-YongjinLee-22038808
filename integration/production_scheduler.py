@@ -140,6 +140,14 @@ class ProductionScheduler:
         self.sync()
         return completed
 
+    def now(self) -> datetime:
+        """Exposes the injected clock's current time, so callers (e.g.
+        `integration.production_dashboard`) can compute a live
+        "remaining time" without duplicating the FIFO-accumulation logic
+        in `estimated_completion_times()`.
+        """
+        return self._clock()
+
     def estimated_completion_times(self) -> dict[str, datetime]:
         """Estimated wall-clock completion time for every job currently in
         the queue (current + pending), assuming FIFO back-to-back

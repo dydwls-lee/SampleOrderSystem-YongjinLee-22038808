@@ -311,6 +311,15 @@ def test_no_current_job_is_a_no_op(clock):
     assert scheduler.check_and_complete() == []
 
 
+def test_now_returns_the_injected_clocks_current_time(wiring, clock):
+    scheduler, queue, order_repo, sample_repo, job = wiring
+
+    assert scheduler.now() == clock()
+
+    clock.advance(minutes=5)
+    assert scheduler.now() == clock()
+
+
 def test_estimated_completion_times_empty_queue_returns_empty_dict(wiring, clock):
     scheduler, queue, order_repo, sample_repo, job = wiring
     queue.complete_current()  # empty it out (bypassing the scheduler for setup)

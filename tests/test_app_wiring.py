@@ -159,7 +159,7 @@ def test_production_menu_detail_view_shows_order_quantity_stock_shortage_and_com
     assert "10" in shown  # 주문량
     assert "0" in shown  # 재고 (stock=0)
     assert "20" in shown  # 실생산량
-    assert "40.0" in shown or "40" in shown  # 총생산시간
+    assert "40.0" in shown  # 남은시간(분) -- first poll, cursor just set, nothing elapsed yet
     # estimated completion is total_time minutes from clock() since this is
     # the first poll (no cursor yet) -> assumes starting now
     expected_completion = clock() + timedelta(minutes=40.0)
