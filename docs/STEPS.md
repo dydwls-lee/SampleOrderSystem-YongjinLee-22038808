@@ -138,9 +138,9 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 
 **compliance-reviewer 체크포인트**: `CONFIRMED → RELEASE` 전이 규칙 외의 잘못된 상태에서 출고가 허용되지 않는지.
 
-**scenario-tester 체크포인트**: "승인 → 출고 → RELEASE 확인" 시나리오.
+**scenario-tester 체크포인트**: "승인 → 출고 → RELEASE 확인" 시나리오. **(Step 2-4에서 발견한 교훈 반영)** 반드시 `app.run()`(실제 메뉴 디스패치 경로, `_main_actions` 경유)으로 구동할 것 — 컨트롤러 메서드나 `app._release_menu()`를 직접 호출하면 `_main_actions`가 옛날 참조를 들고 있는 종류의 버그를 놓칠 수 있음.
 
-상태: ⬜ 대기
+상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 예정)
 
 ### Step 2-6 — 모니터링 메뉴 통합
 
