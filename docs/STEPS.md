@@ -83,7 +83,7 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 
 **scenario-tester 체크포인트**: "시료 등록 → 그 시료로 주문 생성 → RESERVED 확인", "존재하지 않는 시료 ID로 주문 시도 → 거부 확인" 두 시나리오.
 
-상태: ⬜ 대기
+상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 완료, 사람 확인 대기)
 
 ### Step 2-3 — 주문 승인/거절 메뉴 통합
 
