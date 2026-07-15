@@ -12,6 +12,12 @@
 
 ## 대기 중 (Pending)
 
+_(현재 없음)_
+
+---
+
+## 결정 완료 (Resolved)
+
 ### [2026-07-15] data-monitor의 REJECTED 상태 포함 여부
 
 - **배경**: 4개 서브모듈 최초 구현 후 `test-reviewer`가 발견. `modules/data-monitor`는 상태별 주문 집계에 `REJECTED`를 포함해서 구현됨.
@@ -24,28 +30,30 @@
 - **선택지**:
   - (A) `data-monitor`는 `console-mvc`의 "모니터링" 메뉴와 무관한 별도 관리자 도구이므로 REJECTED 포함이 맞다 → 현재 구현 유지, `HARNESS.md` L16의 체크 지시 문구만 수정(오해 소지 제거)
   - (B) 루트 시스템의 모니터링 의미를 그대로 따라야 한다 → `data-monitor`도 REJECTED 제외하도록 코드/PRD 수정
-- **결정**: (대기 중)
+- **결정**: A. 데이터 관리는 지속적으로 추적하되(`data-persistence` 포함), console 창(`console-mvc`)에서는 REJECTED는 확인이 불가하도록 하기.
+- **반영한 문서**: 루트 `docs/PRD.md`(§3 상태표, §4 항목4), 루트 `docs/SCHEMA.md`(§3 상태표), 루트 `docs/HARNESS.md`(docs-checker 점검 항목), `modules/data-monitor/docs/HARNESS.md`(L16 체크 지시 문구 수정), `modules/data-monitor/docs/PRD.md`(REJECTED 포함이 의도된 것임을 명시).
+- **반영한 코드**: `modules/console-mvc`는 이미 `MonitorController`가 REJECTED를 제외하고 있어 코드 변경 불필요(확인만 함). `modules/data-monitor`의 `aggregator.py` 독스트링이 HARNESS.md를 잘못 인용하고 있어 인용 문구 수정.
 
 ### [2026-07-15] 생산 완료(PRODUCING → CONFIRMED) 전이의 담당 모듈 미정
 
 - **배경**: `console-mvc`의 모델 레벨(`model/order.py`)에는 이 전이가 구현/테스트되어 있으나, 4개 모듈 어떤 PRD에도 이 전이를 트리거하는 메뉴/액션이 할당되어 있지 않음. `console-mvc`의 "생산라인 조회" 메뉴는 PRD상 명시적으로 읽기 전용.
 - **선택지**: `console-mvc`의 "생산라인 조회" 메뉴를 확장해 완료 처리 액션을 추가하거나, 별도 자동화 로직(생산 큐 완료 시 자동 전이)으로 처리.
-- **결정**: (대기 중)
+- **결정**: `PRODUCING → CONFIRMED` 전이는 메인 프로젝트(통합 계층)에서 진행 예정. 각 서브모듈은 passive한 동작 방식 유지 (전이를 스스로 트리거하지 않음).
+- **반영한 문서**: 루트 `docs/PRD.md`(신규 §7 "메인 프로젝트 전용 책임" 항목1), 루트 `docs/HARNESS.md`(integration-builder 책임 목록), `modules/console-mvc/docs/PRD.md`(생산라인 조회 행에 책임 소재 명시).
+- **반영한 코드**: 없음 — 통합 계층(`integration-builder`)이 실제로 착수할 때 구현. 서브모듈 코드는 현재 상태(모델 레벨 전이 지원, 트리거 없음)를 그대로 유지.
 
 ### [2026-07-15] data-persistence 기본 저장 경로가 CWD 상대경로
 
 - **배경**: `SampleRepository.DEFAULT_PATH` / `OrderRepository.DEFAULT_PATH`가 `data/samples.json` / `data/orders.json`로, 프로세스의 현재 작업 디렉토리 기준 상대경로. 4개 모듈이 각각 다른 작업 디렉토리에서 실행되면 서로 다른 물리적 위치에 조용히 쓰고 읽게 되어 통합 시 데이터가 공유되지 않을 위험.
 - **선택지**: `integration-builder` 단계에서 절대경로 또는 저장소 루트 기준 고정 경로로 wiring.
-- **결정**: (대기 중)
+- **결정**: 제시된 선택지 그대로 채택.
+- **반영한 문서**: 루트 `docs/PRD.md`(신규 §7 항목3), 루트 `docs/HARNESS.md`(integration-builder 책임 목록), `modules/data-persistence/docs/PRD.md`(경로 오버라이드 가능성과 책임 소재 명시).
+- **반영한 코드**: 없음 — `integration-builder`가 실제 통합을 진행할 때 절대/고정 경로를 주입. `data-persistence`의 Repository는 이미 경로 오버라이드가 가능한 구조라 별도 코드 변경 불필요.
 
 ### [2026-07-15] Order.sampleId 참조 무결성 검증 주체 미지정
 
 - **배경**: `docs/SCHEMA.md` L32는 "참조 무결성 필수"라고만 되어 있고 어느 모듈이 실제 검증(reject)을 수행하는지 명시하지 않음. `data-persistence`는 저장 계층 설계상 이 검증을 하지 않으며 PRD 범위 밖. `console-mvc`(주문 생성 UI)가 자연스러운 후보이나 문서상 명시적 할당 없음.
 - **선택지**: `console-mvc`가 주문 생성 시 sampleId 존재 여부를 검증하도록 책임을 명시하고, `docs/SCHEMA.md`에 담당 모듈을 명기.
-- **결정**: (대기 중)
-
----
-
-## 결정 완료 (Resolved)
-
-_(아직 없음)_
+- **결정**: 무결성 검증 등 여러 모듈에 걸친 판단은 메인 프로젝트(통합 계층)에서 수행하는 것을 원칙으로 함. `console-mvc`, `data-persistence` 등 서브모듈은 passive하게 컨텐츠를 받아 동작을 수행하고 최소한의 error checking만 수행.
+- **반영한 문서**: 루트 `docs/SCHEMA.md`(§2 sampleId 행), 루트 `docs/PRD.md`(신규 §7 항목2), 루트 `docs/HARNESS.md`(integration-builder 책임 목록), `modules/console-mvc/docs/PRD.md`·`modules/data-persistence/docs/PRD.md`(각각 참조 무결성이 자기 책임이 아님을 명시).
+- **반영한 코드**: 없음 — 두 서브모듈 모두 이미 최소 형식 검증만 하고 있어 기존 구현이 결정과 일치. 실제 존재-여부 검증은 통합 계층 구현 시 추가.

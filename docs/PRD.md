@@ -36,7 +36,7 @@ Sample/Order 엔티티의 필드 정의, 타입, 검증 규칙, JSON 저장 포�
 | 상태 | 의미 |
 |---|---|
 | `RESERVED` | 주문 접수 (초기 상태) |
-| `REJECTED` | 주문 거절 — 정상 흐름 밖 종료 상태, 모니터링 집계 제외 |
+| `REJECTED` | 주문 거절 — 정상 흐름 밖 종료 상태, **console-mvc 메인 콘솔의 모니터링 메뉴 집계에서만 제외**(별도 관리자 도구인 `data-monitor`는 포함 — 결정 근거: [DECISIONS.md](DECISIONS.md)) |
 | `PRODUCING` | 승인 완료, 재고 부족으로 생산 중 |
 | `CONFIRMED` | 승인 완료, 출고 대기 중 |
 | `RELEASE` | 출고 완료 |
@@ -64,7 +64,7 @@ Sample/Order 엔티티의 필드 정의, 타입, 검증 규칙, JSON 저장 포�
 1. **시료 관리**: 시료 등록 / 전체 조회(재고 포함) / 이름 검색
 2. **시료 주문**: 시료 ID·고객명·수량 입력 → `RESERVED` 주문 생성
 3. **주문 승인/거절**: `RESERVED` 목록 조회 → 승인 시 재고 확인 후 `CONFIRMED`/`PRODUCING` 자동 분기, 거절 시 `REJECTED`
-4. **모니터링**: 상태별 주문 수 집계(`REJECTED` 제외), 시료별 재고 현황(여유/부족/고갈)
+4. **모니터링**: 상태별 주문 수 집계(`REJECTED` 제외 — 이 메인 콘솔 메뉴에 한정된 규칙, 별도 도구인 `data-monitor`는 REJECTED 포함), 시료별 재고 현황(여유/부족/고갈)
 5. **생산 라인 조회**: 현재 생산 중 작업 정보, FIFO 대기 큐 목록
 6. **출고 처리**: `CONFIRMED` 주문 중 선택 출고 → `RELEASE`
 
@@ -83,10 +83,6 @@ Sample/Order 엔티티의 필드 정의, 타입, 검증 규칙, JSON 저장 포�
 
 각 서브모듈은 [SCHEMA.md](SCHEMA.md)에 정의된 Sample/Order 스키마와 저장 포맷을 공통 계약으로 따른다. `data-persistence`는 이 스키마를 실제로 구현하는 서브모듈이며, 스키마 자체의 정의와 변경 절차는 `data-persistence` 코드가 아닌 `docs/SCHEMA.md`가 원천이다.
 
-## 7. Harness (에이전틱 개발 오케스트레이션)
-
-이 프로젝트는 여러 서브에이전트가 협업하여 개발한다. 오케스트레이션 구조, 에이전트별 역할, 실행 순서는 **[HARNESS.md](HARNESS.md)** 를 따른다.
-
 ## 6. 비기능 요구사항 / 평가 주안점
 
 1. `CLAUDE.md`, `PRD.md` 등 문서 관리
@@ -94,3 +90,15 @@ Sample/Order 엔티티의 필드 정의, 타입, 검증 규칙, JSON 저장 포�
 3. Test 작성
 4. Clean Code 원칙 준수 (역할 분리, 작은 함수/클래스, 의미있는 네이밍)
 5. 의미 단위의 Commit 이력 관리
+
+## 7. 메인 프로젝트(통합 계층) 전용 책임
+
+서브모듈 4개는 원칙적으로 **passive**하게 동작한다 — 각자 자신의 PRD 범위 안에서 최소한의 형식/타입 검증만 수행하고, 여러 모듈에 걸친 조율이 필요한 판단은 서브모듈이 스스로 내리지 않는다. 아래 항목은 서브모듈이 아니라 이 루트 저장소(통합 계층, 실질적으로 `integration-builder`가 구현)가 담당한다. 결정 근거: [DECISIONS.md](DECISIONS.md).
+
+1. **생산 완료 처리 (`PRODUCING` → `CONFIRMED`)**: `console-mvc`의 도메인 모델은 이 전이를 지원하지만(예: `Order.transition_to`), 이를 실제로 트리거하는 메뉴/액션은 어떤 서브모듈에도 없다. 이 전이를 언제·어떻게 발생시킬지는 통합 계층이 결정하고 구현한다.
+2. **Order.sampleId 참조 무결성 최종 검증**: `docs/SCHEMA.md` §2가 요구하는 "참조 무결성"의 실제 검증(주문 생성 시 sampleId가 존재하는 Sample을 가리키는지 거부/허용 판단)은 `data-persistence`나 `console-mvc` 개별 모듈이 아니라 통합 계층이 수행한다. 서브모듈은 그 외의 최소한의 자체 형식 검증(예: 값이 비어있지 않은지)만 유지한다.
+3. **data-persistence 저장 경로 고정**: `data-persistence`의 `SampleRepository`/`OrderRepository` 기본 경로(`data/samples.json`, `data/orders.json`)는 현재 작업 디렉토리(CWD) 상대경로다. 여러 모듈이 서로 다른 CWD에서 실행되며 데이터가 갈라지는 것을 막기 위해, 통합 계층이 절대경로 또는 저장소 루트 기준 고정 경로로 각 Repository를 명시적으로 wiring한다.
+
+## 8. Harness (에이전틱 개발 오케스트레이션)
+
+이 프로젝트는 여러 서브에이전트가 협업하여 개발한다. 오케스트레이션 구조, 에이전트별 역할, 실행 순서는 **[HARNESS.md](HARNESS.md)** 를 따른다.

@@ -29,7 +29,7 @@
 | 필드 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `orderId` | string | Y | 주문번호. 형식 `ORD-YYYYMMDD-NNNN` (예: `ORD-20260416-0043`). 고유값 |
-| `sampleId` | string | Y | 주문 대상 시료 ID. 반드시 존재하는 Sample.`id`를 참조 (참조 무결성 필수) |
+| `sampleId` | string | Y | 주문 대상 시료 ID. 반드시 존재하는 Sample.`id`를 참조 (참조 무결성 필수). **검증 주체는 서브모듈이 아니라 메인 프로젝트 통합 계층** — 서브모듈은 비어있지 않은지 등 최소한의 형식 검증만 수행한다 (결정 근거: [DECISIONS.md](DECISIONS.md)) |
 | `customerName` | string | Y | 고객명 |
 | `quantity` | number | Y | 주문 수량. 1 이상 정수 |
 | `status` | string (enum) | Y | 주문 상태. 아래 §3 참조 |
@@ -51,7 +51,7 @@
 | 값 | 의미 |
 |---|---|
 | `RESERVED` | 주문 접수 (초기 상태) |
-| `REJECTED` | 주문 거절 — 정상 흐름 밖 종료 상태, 모니터링 집계 제외 |
+| `REJECTED` | 주문 거절 — 정상 흐름 밖 종료 상태. `console-mvc` 메인 콘솔의 모니터링 메뉴 집계에서만 제외되며, `data-monitor` 관리자 도구는 포함한다 (결정 근거: [DECISIONS.md](DECISIONS.md)) |
 | `PRODUCING` | 승인 완료, 재고 부족으로 생산 중 |
 | `CONFIRMED` | 승인 완료, 출고 대기 중 |
 | `RELEASE` | 출고 완료 |

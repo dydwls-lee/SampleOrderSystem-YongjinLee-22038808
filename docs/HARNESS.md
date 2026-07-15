@@ -32,7 +32,7 @@
 - 트리거: 위 문서 중 하나라도 변경되는 커밋 직후, 또는 `implementer`가 구현 중 요구사항 모호성/불일치를 보고했을 때.
 - 점검 항목:
   - `docs/SCHEMA.md`의 필드/enum 정의가 각 서브모듈 `docs/PRD.md`의 참조 내용과 일치하는가.
-  - 주문 상태(`RESERVED`/`REJECTED`/`PRODUCING`/`CONFIRMED`/`RELEASE`) 전이 규칙이 루트 PRD와 서브모듈 PRD 사이에서 모순 없이 기술되어 있는가.
+  - 주문 상태(`RESERVED`/`REJECTED`/`PRODUCING`/`CONFIRMED`/`RELEASE`) 전이 규칙이 루트 PRD와 서브모듈 PRD 사이에서 모순 없이 기술되어 있는가. (단, `REJECTED`를 모니터링 집계에 포함할지는 모듈마다 의도적으로 다르다 — `console-mvc` 제외/`data-monitor` 포함은 결정된 사항이므로 불일치로 취급하지 않는다. [DECISIONS.md](DECISIONS.md) 참조.)
   - 커밋 메시지 컨벤션(`[PLAN]`/`[ACTION]`)이 모든 저장소 `CLAUDE.md`에 동일하게 명시되어 있는가.
   - 디렉토리/모듈 명명(kebab-case, `modules/xxx-yyy`)이 문서 전반에서 일관적인가.
 - 불일치 발견 시: 원인이 되는 원본 문서(대개 `docs/SCHEMA.md` 또는 루트 `docs/PRD.md`)를 기준으로 나머지 문서에 변경을 전파한다. 어느 쪽이 원본인지 애매하면 `main`에 판단을 요청한다.
@@ -58,6 +58,10 @@
 - 모든 모듈이 갖춰지지 않아도 부분 통합(예: `data-persistence`만 먼저 연결)을 진행할 수 있다 — `main`이 순서를 지정한다.
 - 통합 과정에서 발생하는 코드 변경은 루트 저장소에 `[ACTION]`으로 커밋한다.
 - 통합 중 인터페이스 불일치(예: Repository 메서드 시그니처 불일치)를 발견하면 관련 모듈의 `implementer`에게 수정을 요청한다.
+- **[PRD.md §7](PRD.md) "메인 프로젝트 전용 책임" 3가지를 이 단계에서 구현한다** (서브모듈에 위임하지 않음, 결정 근거: [DECISIONS.md](DECISIONS.md)):
+  1. `PRODUCING → CONFIRMED`("생산 완료") 전이를 트리거하는 로직/액션.
+  2. `Order.sampleId` 참조 무결성 최종 검증 (주문 생성 시 존재하지 않는 sampleId 거부).
+  3. `data-persistence`의 Repository 저장 경로를 절대경로/저장소 루트 기준 고정 경로로 명시적 wiring.
 
 ### 2.6 `compliance-reviewer` (공통)
 
@@ -71,6 +75,7 @@
 - `compliance-reviewer` 통과 후, 통합된 루트 시스템에서 메인 콘솔 6개 메뉴(시료 관리, 시료 주문, 주문 승인/거절, 모니터링, 생산 라인 조회, 출고 처리)에 대한 E2E 시나리오를 실행한다.
 - 개별 모듈 단위 테스트가 아니라 전체 플로우(예: 시료 등록 → 주문 생성 → 승인/생산 → 출고까지 이어지는 실제 사용 시나리오)를 검증한다.
 - 실패 시 어느 단계/모듈에서 문제가 발생했는지 특정하여 `main`에 보고한다.
+
 
 ## 3. 실행 파이프라인
 
