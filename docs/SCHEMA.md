@@ -56,7 +56,7 @@
 | `CONFIRMED` | 승인 완료, 출고 대기 중 |
 | `RELEASE` | 출고 완료 |
 
-전이 규칙(상세 도메인 로직은 [../PRD.md](../PRD.md) §3 참조):
+전이 규칙(상세 도메인 로직은 [PRD.md](PRD.md) §3 참조):
 `RESERVED` → `CONFIRMED` / `PRODUCING` / `REJECTED` → (`PRODUCING` → `CONFIRMED`) → `RELEASE`
 
 이 enum에 값을 추가/변경하면 `console-mvc`(승인·거절, 출고 메뉴), `data-monitor`(상태별 집계), `dummy-data-generator`(상태 분포 생성) 3곳 모두 영향을 받으므로 반드시 함께 검토한다.
@@ -66,12 +66,13 @@
 - 파일: `data/samples.json` (Sample 배열), `data/orders.json` (Order 배열)
 - 각 파일은 JSON 배열 하나만 담는다. 최상위가 객체가 아님.
 - 파일이 없으면 빈 배열 `[]`로 취급/생성.
-- 다른 서브모듈은 이 파일을 직접 파싱하지 않고 `data-persistence`가 제공하는 Repository 인터페이스로만 접근한다(상세: [data-persistence/PRD.md](data-persistence/PRD.md)).
+- 다른 서브모듈은 이 파일을 직접 파싱하지 않고 `data-persistence`가 제공하는 Repository 인터페이스로만 접근한다(상세: [../modules/data-persistence/docs/PRD.md](../modules/data-persistence/docs/PRD.md)).
 
 ## 5. 스키마 변경 절차
 
-1. 이 문서(`modules/SCHEMA.md`)를 먼저 수정하고, 변경 사유와 영향 범위를 기록한다.
+1. 이 문서(`docs/SCHEMA.md`)를 먼저 수정하고, 변경 사유와 영향 범위를 기록한다.
 2. `data-persistence`에 필드/검증 로직을 먼저 반영한다 (저장 포맷의 원천이므로 최우선).
 3. 영향받는 나머지 서브모듈(`console-mvc`, `data-monitor`, `dummy-data-generator`)을 순서 상관없이 반영한다.
 4. 기존에 저장된 JSON 파일이 있다면 필드 추가 시 기본값 처리, 필드 삭제 시 무시 처리 등 마이그레이션 방식을 이 문서에 명시한다.
-5. 루트 [PRD.md](../PRD.md)의 "도메인 모델" 절은 이 문서를 요약 인용하므로, 필드 변경 시 함께 갱신한다.
+5. 루트 [PRD.md](PRD.md)의 "도메인 모델" 절은 이 문서를 요약 인용하므로, 필드 변경 시 함께 갱신한다.
+6. `docs-checker` 에이전트가 이 문서 변경을 감지하면 루트 `PRD.md`와 4개 서브모듈 `docs/PRD.md`의 스키마 참조 구문을 함께 갱신하는지 확인한다.

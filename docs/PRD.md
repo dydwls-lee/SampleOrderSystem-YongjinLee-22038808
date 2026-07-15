@@ -23,13 +23,13 @@
 
 ## 3. 도메인 모델
 
-Sample/Order 엔티티의 필드 정의, 타입, 검증 규칙, JSON 저장 포맷은 **[modules/SCHEMA.md](modules/SCHEMA.md)** 에서 단일 정의(Single Source of Truth)로 관리한다. 4개 서브모듈 모두 이 문서의 필드 정의를 공유하며, 필드 변경 시 코드보다 `modules/SCHEMA.md`를 먼저 수정한다.
+Sample/Order 엔티티의 필드 정의, 타입, 검증 규칙, JSON 저장 포맷은 **[SCHEMA.md](SCHEMA.md)** 에서 단일 정의(Single Source of Truth)로 관리한다. 4개 서브모듈 모두 이 문서의 필드 정의를 공유하며, 필드 변경 시 코드보다 `docs/SCHEMA.md`를 먼저 수정한다.
 
 ### Sample (시료) — 요약
-`id`, `name`, `avgProductionTime`(min/ea), `yield`(0~1), `stock`. 상세: [modules/SCHEMA.md §1](modules/SCHEMA.md#1-sample-시료)
+`id`, `name`, `avgProductionTime`(min/ea), `yield`(0~1), `stock`. 상세: [SCHEMA.md §1](SCHEMA.md#1-sample-시료)
 
 ### Order (주문) — 요약
-`orderId`, `sampleId`, `customerName`, `quantity`, `status`, `createdAt`. 상세: [modules/SCHEMA.md §2](modules/SCHEMA.md#2-order-주문)
+`orderId`, `sampleId`, `customerName`, `quantity`, `status`, `createdAt`. 상세: [SCHEMA.md §2](SCHEMA.md#2-order-주문)
 
 ### 주문 상태 전이
 
@@ -72,7 +72,7 @@ Sample/Order 엔티티의 필드 정의, 타입, 검증 규칙, JSON 저장 포�
 
 ## 5. 서브모듈 구성
 
-이 저장소는 미션1(PoC)에서 각 Repository로 제출된 4개 컴포넌트를 통합하며, 모두 `modules/` 하위에 모아 관리한다. 각 서브모듈의 상세 구현 스펙은 해당 디렉토리의 `PRD.md`를 따른다.
+이 저장소는 미션1(PoC)에서 각 Repository로 제출된 4개 컴포넌트를 통합하며, 모두 `modules/` 하위에 모아 관리한다. 각 서브모듈의 상세 구현 스펙은 해당 디렉토리의 `docs/PRD.md`를 따른다.
 
 | 디렉토리 | 역할 요약 |
 |---|---|
@@ -81,7 +81,11 @@ Sample/Order 엔티티의 필드 정의, 타입, 검증 규칙, JSON 저장 포�
 | `modules/data-monitor/` | 영속화된 데이터를 실시간으로 조회하는 독립 콘솔 관리자 도구 |
 | `modules/dummy-data-generator/` | 테스트용 Sample/Order 더미 데이터를 생성해 저장소에 주입하는 독립 도구 |
 
-각 서브모듈은 [modules/SCHEMA.md](modules/SCHEMA.md)에 정의된 Sample/Order 스키마와 저장 포맷을 공통 계약으로 따른다. `data-persistence`는 이 스키마를 실제로 구현하는 서브모듈이며, 스키마 자체의 정의와 변경 절차는 `data-persistence` 코드가 아닌 `modules/SCHEMA.md`가 원천이다.
+각 서브모듈은 [SCHEMA.md](SCHEMA.md)에 정의된 Sample/Order 스키마와 저장 포맷을 공통 계약으로 따른다. `data-persistence`는 이 스키마를 실제로 구현하는 서브모듈이며, 스키마 자체의 정의와 변경 절차는 `data-persistence` 코드가 아닌 `docs/SCHEMA.md`가 원천이다.
+
+## 7. Harness (에이전틱 개발 오케스트레이션)
+
+이 프로젝트는 여러 서브에이전트가 협업하여 개발한다. 오케스트레이션 구조, 에이전트별 역할, 실행 순서는 **[HARNESS.md](HARNESS.md)** 를 따른다.
 
 ## 6. 비기능 요구사항 / 평가 주안점
 
