@@ -49,6 +49,7 @@ bootstrap.ensure_module_paths()
 
 from app.main import App  # noqa: E402
 from controller.approval_controller import ApprovalController  # noqa: E402
+from controller.history_controller import HistoryController  # noqa: E402
 from controller.monitor_controller import MonitorController  # noqa: E402
 from controller.order_controller import OrderController  # noqa: E402
 from controller.release_controller import ReleaseController  # noqa: E402
@@ -108,6 +109,7 @@ def build_app(
     app.monitor_controller = MonitorController(order_repo, sample_repo)
     app.release_controller = ReleaseController(order_repo)
     app.summary_controller = SummaryController(sample_repo, order_repo, app.production_queue)
+    app.history_controller = HistoryController(order_repo)
 
     order_service = OrderCreationService(real_order_controller, sample_repo)
     app.order_controller = _OrderControllerFacade(order_service)

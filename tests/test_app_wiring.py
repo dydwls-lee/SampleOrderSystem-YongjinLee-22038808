@@ -91,6 +91,29 @@ def test_build_app_order_placement_succeeds_for_known_sample_and_persists(paths)
     assert persisted[0].sample_id == "S-001"
 
 
+def test_history_controller_reads_through_json_backed_adapter_including_rejected(paths):
+    sample_path, order_path = paths
+    app = build_app(sample_path=sample_path, order_path=order_path)
+
+    app.sample_controller.register("S-001", "웨이퍼", 1.0, 0.9)
+    order = app.order_controller.place_order("S-001", "고객사", 5)
+    app.approval_controller.reject(order["orderId"])
+
+    # Independently confirm the rejection actually persisted through the
+    # real JSON-backed repository (not some in-memory stand-in).
+    persisted = DpOrderRepository(path=order_path).find_all()
+    assert persisted[0].status == "REJECTED"
+
+    # app.history_controller must read through the SAME adapter/path, not
+    # the in-memory repository App.__init__ constructs by default.
+    history = app.history_controller.list_all()
+    assert len(history) == 1
+    assert history[0]["status"] == "REJECTED"
+
+    rejected_only = app.history_controller.list_by_status("REJECTED")
+    assert len(rejected_only) == 1
+
+
 def test_entering_production_menu_polls_scheduler_and_completes_finished_job(paths):
     sample_path, order_path = paths
     clock = FakeClock(datetime(2026, 7, 15, 9, 0, 0))
