@@ -164,3 +164,13 @@
 - **핵심 이슈**: 예상완료시각은 `ProductionScheduler`의 경과시간 커서(cursor)에 의존하는데, 이 커서는 통합 계층에만 존재한다(`console-mvc`의 `ProductionJob`/`ProductionQueue`는 의도적으로 시간 상태를 갖지 않음 — 기존 결정 "생산완료 트리거 방식" 참조). 주문량/재고도 `console-mvc`의 `ProductionController`가 원래 갖고 있지 않은 `order_repo`/`sample_repo` 접근이 필요.
 - **결정**: 이 상세 화면 전체를 `console-mvc`를 수정하지 않고 통합 계층에 신규 모듈(`integration/production_dashboard.py`)로 구현한다. `ProductionScheduler`에 각 job(현재+대기)의 예상완료시각을 FIFO 누적으로 계산하는 메서드를 추가하고, 대시보드 모듈이 `ProductionQueue`(공개 API)·`OrderRepository`·`SampleRepository`·스케줄러를 조합해 행을 구성한다. `app_wiring.py`의 생산라인 메뉴는 기존 "폴링 후 위임" 방식 대신 이 상세 화면을 직접 출력하도록 완전히 대체한다. "부족분"은 승인 시점의 고정값이 아니라 **현재 재고 기준 실시간 값**(`max(주문량-현재재고, 0)`)으로 표시한다(과거값을 저장하려면 console-mvc 수정이 필요해 범위 밖으로 판단).
 - **반영한 코드**: `integration/production_scheduler.py`(estimated_completion_times 추가), `integration/production_dashboard.py`(신규), `integration/app_wiring.py`(생산라인 메뉴 교체) — TDD로 구현 진행 중.
+
+### [2026-07-15] 생산 큐/스케줄러 상태의 영속화 부재 (재시작 시 PRODUCING 주문이 영구 멈춤)
+
+- **배경**: 사용자가 `python run.py`로 확인하던 중, PRODUCING 상태인 주문이 생산라인 조회에 보이지 않는 것을 발견. 원인은 `ProductionQueue`(job 목록)와 `ProductionScheduler`의 타이밍 상태(경과시간 커서, 부분진행 수량)가 메모리에만 존재하고 어디에도 영속화되지 않기 때문. `Order.status`는 `data-persistence`를 통해 정상적으로 파일에 저장되어 재시작 후에도 `PRODUCING`으로 남지만, 그 주문을 처리할 job은 재시작 시 사라져 해당 주문이 영구히 `CONFIRMED`로 전이되지 못하는 불일치가 발생.
+- **선택지**:
+  - (A) `Order`에 생산 정보(실생산량/총생산시간/생산시작시각 등) 필드를 추가해 저장 — `docs/SCHEMA.md`/`data-persistence`/`console-mvc` 3곳을 다시 열어야 하고, "타이밍 상태는 통합 계층 소유" 원칙과 어긋남.
+  - (B) 통합 계층에 큐 상태를 별도로 영속화(`data/production_queue.json`) — `console-mvc`/`data-persistence` 무수정, 기존 원칙과 일관.
+- **결정**: B.
+- **쓰기 책임 주체**: 사용자 질의에 따라 추가 결정 — `ProductionScheduler`가 이미 재고/주문 갱신 시 저장소에 직접 쓰는 책임을 지고 있으므로(기존 `_complete_job`/`_credit_partial_progress`에서 `self._samples.update(...)`/`self._orders.update(...)` 직접 호출), 새 큐 저장소도 같은 원칙으로 `ProductionScheduler`가 직접 쓴다. 다만 job이 큐에 처음 들어가는 시점(`ApprovalController.approve()`, `console-mvc` 내부)은 스케줄러 밖에서 일어나므로, 기존 주문생성 파사드(`OrderCreationService`)와 같은 패턴으로 `approve()`를 감싸는 얇은 파사드를 통합 계층에 두고, 승인 직후 `scheduler.sync()`(신규 public 메서드, 실제 직렬화 로직은 스케줄러에만 존재)를 호출하도록 한다. 즉 쓰기 트리거는 두 지점(승인 파사드, `check_and_complete()` 내부)이지만 실제 직렬화/쓰기 로직은 스케줄러(및 그 repository) 한 곳에 모은다.
+- **반영한 코드**: `integration/production_queue_repository.py`(신규, JSON 스냅샷 저장/복원), `integration/production_scheduler.py`(repository 주입, `sync()`/복원 메서드 추가), `integration/paths.py`(`PRODUCTION_QUEUE_PATH` 추가), `integration/app_wiring.py`(시작 시 스냅샷 로드해 큐 복원, 승인 컨트롤러 파사드로 감싸 승인 직후 동기화) — TDD로 구현 진행 중.

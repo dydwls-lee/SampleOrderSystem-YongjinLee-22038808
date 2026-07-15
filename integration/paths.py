@@ -25,3 +25,4 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "data"
 SAMPLES_PATH = DATA_DIR / "samples.json"
 ORDERS_PATH = DATA_DIR / "orders.json"
+PRODUCTION_QUEUE_PATH = DATA_DIR / "production_queue.json"

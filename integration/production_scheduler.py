@@ -53,11 +53,18 @@ class ProductionScheduler:
         order_repository: OrderRepository,
         sample_repository: SampleRepository,
         clock: Callable[[], datetime] = datetime.now,
+        queue_repository: "ProductionQueueRepository | None" = None,
     ) -> None:
         self._queue = production_queue
         self._orders = order_repository
         self._samples = sample_repository
         self._clock = clock
+        # Scaffold (docs/DECISIONS.md, "생산 큐/스케줄러 상태의 영속화 부재"):
+        # when set, this scheduler persists its own queue+timing snapshot
+        # via `sync()` -- called internally at the end of
+        # check_and_complete(), and externally by the approval facade
+        # right after a new job is enqueued (see integration/app_wiring.py).
+        self._queue_repository = queue_repository
         # Single rolling cursor, not one timestamp per job: the production
         # line is a single FIFO lane, so at most one job is "current" at a
         # time. The cursor represents "the notional wall-clock moment the
@@ -72,6 +79,27 @@ class ProductionScheduler:
         # Units already credited to stock for the CURRENT job (resets to 0
         # whenever the cursor is (re)established for a new job).
         self._credited_units = 0
+
+    def restore_state(self, cursor: datetime | None, credited_units: int) -> None:
+        """Scaffold — not yet implemented.
+
+        Will set the scheduler's internal cursor/credited_units directly
+        (bypassing the normal "first observation" logic), for use right
+        after `app_wiring` has re-enqueued jobs loaded from a persisted
+        snapshot at startup.
+        """
+        raise NotImplementedError
+
+    def sync(self) -> None:
+        """Scaffold — not yet implemented.
+
+        Will serialize the current queue (current + pending jobs) plus
+        cursor/credited_units and save it via `self._queue_repository`
+        (a no-op if none was provided). Called internally by
+        check_and_complete() whenever state changes, and externally by
+        the approval facade right after a new job is enqueued.
+        """
+        raise NotImplementedError
 
     def check_and_complete(self) -> list[dict]:
         """Complete every current job whose production time has elapsed,
