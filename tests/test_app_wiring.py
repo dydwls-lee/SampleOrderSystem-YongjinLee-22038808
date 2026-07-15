@@ -139,3 +139,67 @@ def test_entering_production_menu_polls_scheduler_and_completes_finished_job(pat
     assert len(app.production_queue) == 0
     updated_order = app.order_repo.get(order["orderId"])
     assert updated_order.status == OrderStatus.CONFIRMED
+
+
+def test_later_order_skips_production_if_stock_replenished_while_earlier_job_still_queued(paths):
+    """Regression scenario requested by the human partner:
+
+    Sample: yield=0.8, stock=0.
+    Order 1 (qty=100) approved while stock=0 -> shortage=100 -> actual_quantity
+    = ceil(100/0.8) = 125 (NOT the "157" mentioned when this scenario was
+    requested verbally -- 157 does not match the actual formula for these
+    numbers; ceil(100/0.8) is exactly 125, so this test asserts the
+    mathematically correct value rather than the misremembered one).
+
+    The scheduler only completes a job as a whole once its `total_time`
+    fully elapses -- there is no partial/incremental output while a job is
+    still queued (that would be a different, currently-unimplemented
+    feature). So "시간이 지나 30개 생산" is simulated here the same way the
+    existing test suite already does for pre-existing inventory
+    (test_app_main.py's "재고 50 시뮬레이션" pattern): by directly setting
+    the sample's stock to 30 partway through, standing in for stock that
+    became available from some other source while order 1's job is still
+    in the queue. Order 2 (qty=10) is then approved against that current
+    stock (30 >= 10) and must go straight to CONFIRMED without enqueuing
+    its own production job -- order 1's job is untouched and only
+    completes once its own total_time elapses.
+    """
+    sample_path, order_path = paths
+    clock = FakeClock(datetime(2026, 7, 15, 9, 0, 0))
+    app = build_app(clock=clock, sample_path=sample_path, order_path=order_path)
+
+    app.sample_controller.register("S-001", "웨이퍼", 1.0, 0.8)  # avg_time=1.0, yield=0.8, stock=0
+
+    order1 = app.order_controller.place_order("S-001", "고객사1", 100)
+    order2 = app.order_controller.place_order("S-001", "고객사2", 10)
+
+    approval1 = app.approval_controller.approve(order1["orderId"])
+    assert approval1["status"] == OrderStatus.PRODUCING.value
+    job1 = approval1["job"]
+    assert job1.actual_quantity == 125  # ceil(100/0.8), not the misremembered 157
+    assert job1.total_time == 125.0  # avg_time(1.0) * actual_quantity(125)
+    assert len(app.production_queue) == 1
+
+    # "시간이 지나 30개 생산" -- simulated as directly-injected partial stock
+    # (see docstring); this is NOT the scheduler doing incremental output.
+    sample = app.sample_repo.get("S-001")
+    sample.stock = 30
+    app.sample_repo.update(sample)
+
+    approval2 = app.approval_controller.approve(order2["orderId"])
+    assert approval2["status"] == OrderStatus.CONFIRMED.value
+    assert app.sample_repo.get("S-001").stock == 20  # 30 - 10, no production needed
+    assert len(app.production_queue) == 1  # order 1's job is untouched, still queued
+
+    # Advance time until order 1's job finishes; order 2's approval must not
+    # have disturbed the scheduler's tracking of order 1's job.
+    app.production_scheduler.check_and_complete()  # first observation, records start
+    clock.advance(minutes=job1.total_time)
+    completed = app.production_scheduler.check_and_complete()
+
+    assert len(completed) == 1
+    assert completed[0]["orderId"] == order1["orderId"]
+    assert len(app.production_queue) == 0
+    assert app.order_repo.get(order1["orderId"]).status == OrderStatus.CONFIRMED
+    # net effect: stock(20) + actual_quantity(125) - order1.quantity(100) = 45
+    assert app.sample_repo.get("S-001").stock == 45
