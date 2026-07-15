@@ -81,25 +81,28 @@ class ProductionScheduler:
         self._credited_units = 0
 
     def restore_state(self, cursor: datetime | None, credited_units: int) -> None:
-        """Scaffold — not yet implemented.
-
-        Will set the scheduler's internal cursor/credited_units directly
-        (bypassing the normal "first observation" logic), for use right
-        after `app_wiring` has re-enqueued jobs loaded from a persisted
-        snapshot at startup.
+        """Sets the scheduler's internal cursor/credited_units directly,
+        bypassing the normal "first observation" logic — used right after
+        `app_wiring` has re-enqueued jobs loaded from a persisted snapshot
+        at startup, so elapsed-time tracking continues from where it left
+        off rather than restarting the clock.
         """
-        raise NotImplementedError
+        self._cursor = cursor
+        self._credited_units = credited_units
 
     def sync(self) -> None:
-        """Scaffold — not yet implemented.
-
-        Will serialize the current queue (current + pending jobs) plus
-        cursor/credited_units and save it via `self._queue_repository`
+        """Serializes the current queue (current + pending jobs) plus
+        cursor/credited_units and saves it via `self._queue_repository`
         (a no-op if none was provided). Called internally by
         check_and_complete() whenever state changes, and externally by
         the approval facade right after a new job is enqueued.
         """
-        raise NotImplementedError
+        if self._queue_repository is None:
+            return
+
+        current = self._queue.current()
+        jobs = [current, *self._queue.pending()] if current is not None else []
+        self._queue_repository.save_snapshot(jobs, self._cursor, self._credited_units)
 
     def check_and_complete(self) -> list[dict]:
         """Complete every current job whose production time has elapsed,
@@ -134,6 +137,7 @@ class ProductionScheduler:
             completed.append(self._complete_job(job))
             self._credited_units = 0
 
+        self.sync()
         return completed
 
     def estimated_completion_times(self) -> dict[str, datetime]:

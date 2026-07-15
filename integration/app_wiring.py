@@ -61,8 +61,9 @@ from view.console_io import ConsoleIO  # noqa: E402
 
 from integration.adapters import OrderRepositoryAdapter, SampleRepositoryAdapter  # noqa: E402
 from integration.order_service import OrderCreationService  # noqa: E402
-from integration.paths import ORDERS_PATH, SAMPLES_PATH  # noqa: E402
+from integration.paths import ORDERS_PATH, PRODUCTION_QUEUE_PATH, SAMPLES_PATH  # noqa: E402
 from integration.production_dashboard import build_rows, render_rows  # noqa: E402
+from integration.production_queue_repository import ProductionQueueRepository  # noqa: E402
 from integration.production_scheduler import ProductionScheduler  # noqa: E402
 
 
@@ -80,19 +81,49 @@ class _OrderControllerFacade:
         return self._service.create_order(sample_id, customer_name, quantity)
 
 
+class _ApprovalControllerFacade:
+    """Wraps console-mvc's ApprovalController so that, right after a new
+    job is enqueued by `approve()`, the production queue snapshot is
+    persisted immediately (docs/DECISIONS.md, "생산 큐/스케줄러 상태의
+    영속화 부재") — without this, a job approved and then never viewed
+    via the production-line menu (which is what polls/syncs) would not
+    be written to disk until the next poll, and could still be lost if
+    the process exits before that.  The actual serialization logic lives
+    entirely in `ProductionScheduler.sync()`; this facade only decides
+    *when* to call it.
+    """
+
+    def __init__(self, approval_controller: ApprovalController, scheduler: ProductionScheduler) -> None:
+        self._approval = approval_controller
+        self._scheduler = scheduler
+
+    def list_reserved(self) -> list[dict]:
+        return self._approval.list_reserved()
+
+    def approve(self, order_id: str) -> dict:
+        result = self._approval.approve(order_id)
+        self._scheduler.sync()
+        return result
+
+    def reject(self, order_id: str) -> dict:
+        return self._approval.reject(order_id)
+
+
 def build_app(
     io: ConsoleIO | None = None,
     clock: Callable[[], datetime] = datetime.now,
     sample_path: Path | str | None = None,
     order_path: Path | str | None = None,
+    production_queue_path: Path | str | None = None,
 ) -> App:
     """Construct console-mvc's App wired to JSON-backed, pinned-path
     repositories (via the integration adapters) plus the order-creation
     service and production scheduler.
 
-    `sample_path`/`order_path` default to the fixed repo-root-anchored
-    paths in `integration.paths`; they are exposed as parameters purely
-    so tests can point at a temp directory instead.
+    `sample_path`/`order_path`/`production_queue_path` default to the
+    fixed repo-root-anchored paths in `integration.paths`; they are
+    exposed as parameters purely so tests can point at a temp directory
+    instead.
     """
     app = App(io=io, clock=clock)
 
@@ -106,7 +137,6 @@ def build_app(
 
     app.sample_controller = SampleController(sample_repo)
     real_order_controller = OrderController(order_repo, sample_repo, clock=clock)
-    app.approval_controller = ApprovalController(order_repo, sample_repo, app.production_queue)
     app.monitor_controller = MonitorController(order_repo, sample_repo)
     app.release_controller = ReleaseController(order_repo)
     app.summary_controller = SummaryController(sample_repo, order_repo, app.production_queue)
@@ -115,7 +145,25 @@ def build_app(
     order_service = OrderCreationService(real_order_controller, sample_repo)
     app.order_controller = _OrderControllerFacade(order_service)
 
-    scheduler = ProductionScheduler(app.production_queue, order_repo, sample_repo, clock=clock)
+    # Restore any production queue/timing state persisted from a previous
+    # run (docs/DECISIONS.md, "생산 큐/스케줄러 상태의 영속화 부재") before
+    # constructing the scheduler, so a PRODUCING order from a prior
+    # process still has its job and elapsed-time tracking intact.
+    queue_repo = ProductionQueueRepository(
+        path=production_queue_path if production_queue_path is not None else PRODUCTION_QUEUE_PATH
+    )
+    loaded_jobs, loaded_cursor, loaded_credited_units = queue_repo.load_snapshot()
+    for loaded_job in loaded_jobs:
+        app.production_queue.enqueue(loaded_job)
+
+    scheduler = ProductionScheduler(
+        app.production_queue, order_repo, sample_repo, clock=clock, queue_repository=queue_repo
+    )
+    scheduler.restore_state(cursor=loaded_cursor, credited_units=loaded_credited_units)
+
+    real_approval_controller = ApprovalController(order_repo, sample_repo, app.production_queue)
+    app.approval_controller = _ApprovalControllerFacade(real_approval_controller, scheduler)
+
     _hook_scheduler_into_menus(app, scheduler, order_repo, sample_repo)
     app.production_scheduler = scheduler  # exposed for the startup poll in run.py
 

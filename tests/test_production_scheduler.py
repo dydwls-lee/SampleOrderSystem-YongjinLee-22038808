@@ -26,6 +26,7 @@ from model.production import ProductionJob, ProductionQueue
 from model.repository import InMemoryOrderRepository, InMemorySampleRepository
 from model.sample import Sample
 
+from integration.production_queue_repository import ProductionQueueRepository
 from integration.production_scheduler import ProductionScheduler
 
 
@@ -376,3 +377,127 @@ def test_estimated_completion_times_accumulates_for_pending_jobs_fifo(clock):
         "ORD-20260715-0001": job1_completion,
         "ORD-20260715-0002": job2_completion,
     }
+
+
+def test_sync_is_a_no_op_without_a_queue_repository(wiring):
+    scheduler, queue, order_repo, sample_repo, job = wiring
+    scheduler.sync()  # must not raise
+
+
+def test_sync_persists_current_queue_and_cursor_state(wiring, clock, tmp_path):
+    scheduler, queue, order_repo, sample_repo, job = wiring
+    repo = ProductionQueueRepository(path=tmp_path / "production_queue.json")
+    scheduler._queue_repository = repo  # attach after construction, as app_wiring will
+
+    scheduler.check_and_complete()  # records start (t=0)
+    scheduler.sync()
+
+    jobs, cursor, credited_units = repo.load_snapshot()
+    assert [j.order_id for j in jobs] == ["ORD-20260715-0001"]
+    assert cursor == clock()
+    assert credited_units == 0
+
+
+def test_check_and_complete_auto_syncs_on_every_state_change(wiring, clock, tmp_path):
+    scheduler, queue, order_repo, sample_repo, job = wiring
+    repo = ProductionQueueRepository(path=tmp_path / "production_queue.json")
+    scheduler._queue_repository = repo
+
+    scheduler.check_and_complete()  # records start, auto-syncs
+    _, cursor_after_start, _ = repo.load_snapshot()
+    assert cursor_after_start == clock()
+
+    clock.advance(minutes=10)  # partial credit
+    scheduler.check_and_complete()
+    jobs, _, credited_units = repo.load_snapshot()
+    assert len(jobs) == 1
+    assert credited_units == 5  # floor(10/40*20)
+
+    clock.advance(minutes=30)  # total 40 -> completes
+    scheduler.check_and_complete()
+    jobs, cursor, credited_units = repo.load_snapshot()
+    assert jobs == []
+    assert cursor is None
+    assert credited_units == 0
+
+
+def test_restore_state_sets_cursor_and_credited_units_without_resetting_elapsed_time(wiring, clock):
+    scheduler, queue, order_repo, sample_repo, job = wiring
+    started_at = clock()
+    scheduler.restore_state(cursor=started_at, credited_units=5)
+
+    clock.advance(minutes=10)  # 10 more minutes on top of the restored baseline
+    scheduler.check_and_complete()
+
+    # credited should reflect elapsed=10 from the RESTORED cursor, not from
+    # a freshly-reset one: floor(10/40*20)=5, same as what was restored, so
+    # no additional delta should be applied at exactly this elapsed time
+    # (this also proves restore_state did not just reset to "now").
+    assert sample_repo.get("S-001").stock == 0  # delta=5-5=0, nothing new credited yet
+    clock.advance(minutes=5)  # elapsed=15 from the restored baseline
+    scheduler.check_and_complete()
+    assert sample_repo.get("S-001").stock == 2  # floor(15/40*20)=7, delta=7-5=2
+
+
+def test_restore_state_with_none_cursor_behaves_like_never_polled(wiring, clock):
+    scheduler, queue, order_repo, sample_repo, job = wiring
+    scheduler.restore_state(cursor=None, credited_units=0)
+
+    completed = scheduler.check_and_complete()
+
+    assert completed == []
+    assert len(queue) == 1  # merely records the start, doesn't complete
+
+
+def test_full_restart_cycle_resumes_job_using_persisted_cursor(clock, tmp_path):
+    """Simulates a process restart: scheduler A enqueues+starts a job and
+    syncs it to disk; scheduler B (a fresh instance, as a new process
+    would construct) loads the snapshot, re-enqueues the same job into a
+    NEW ProductionQueue, restores the cursor/credited_units, and must
+    still complete the job at the correct elapsed time (not restart the
+    clock from scratch).
+    """
+    sample_repo = InMemorySampleRepository()
+    order_repo = InMemoryOrderRepository()
+    queue_a = ProductionQueue()
+    repo_path = tmp_path / "production_queue.json"
+    queue_repo = ProductionQueueRepository(path=repo_path)
+
+    sample_repo.add(Sample(id="S-001", name="웨이퍼", avg_production_time=1.0, yield_rate=1.0, stock=0))
+    order = Order(
+        order_id="ORD-20260715-0001",
+        sample_id="S-001",
+        customer_name="고객사",
+        quantity=10,
+        created_at="2026-07-15T09:00:00",
+    )
+    order.transition_to(OrderStatus.PRODUCING)
+    order_repo.add(order)
+    job = ProductionJob.from_shortage(
+        order_id="ORD-20260715-0001", sample_id="S-001", shortage=10, yield_rate=1.0, avg_production_time=1.0
+    )
+    queue_a.enqueue(job)  # total_time = 10 minutes
+
+    scheduler_a = ProductionScheduler(queue_a, order_repo, sample_repo, clock=clock, queue_repository=queue_repo)
+    scheduler_a.check_and_complete()  # records start (t=0), auto-syncs
+
+    clock.advance(minutes=6)  # "process restart" happens here, 6 of 10 minutes already elapsed
+
+    # --- simulate a fresh process: new queue, new scheduler, load from disk ---
+    queue_b = ProductionQueue()
+    loaded_jobs, loaded_cursor, loaded_credited_units = queue_repo.load_snapshot()
+    for loaded_job in loaded_jobs:
+        queue_b.enqueue(loaded_job)
+    scheduler_b = ProductionScheduler(queue_b, order_repo, sample_repo, clock=clock, queue_repository=queue_repo)
+    scheduler_b.restore_state(cursor=loaded_cursor, credited_units=loaded_credited_units)
+
+    completed = scheduler_b.check_and_complete()
+    assert completed == []  # only 6 of 10 minutes elapsed, not done yet
+
+    clock.advance(minutes=4)  # total elapsed = 10 = total_time
+    completed = scheduler_b.check_and_complete()
+
+    assert len(completed) == 1
+    assert completed[0]["orderId"] == "ORD-20260715-0001"
+    assert order_repo.get("ORD-20260715-0001").status == OrderStatus.CONFIRMED
+    assert len(queue_b) == 0

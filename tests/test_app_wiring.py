@@ -52,12 +52,12 @@ class FakeClock:
 
 @pytest.fixture
 def paths(tmp_path):
-    return tmp_path / "samples.json", tmp_path / "orders.json"
+    return tmp_path / "samples.json", tmp_path / "orders.json", tmp_path / "production_queue.json"
 
 
 def test_build_app_persists_samples_through_json_backed_adapter(paths):
-    sample_path, order_path = paths
-    app = build_app(sample_path=sample_path, order_path=order_path)
+    sample_path, order_path, production_queue_path = paths
+    app = build_app(sample_path=sample_path, order_path=order_path, production_queue_path=production_queue_path)
 
     app.sample_controller.register("S-001", "웨이퍼", 1.0, 0.9)
 
@@ -68,8 +68,8 @@ def test_build_app_persists_samples_through_json_backed_adapter(paths):
 
 
 def test_build_app_routes_order_placement_through_referential_integrity_check(paths):
-    sample_path, order_path = paths
-    app = build_app(sample_path=sample_path, order_path=order_path)
+    sample_path, order_path, production_queue_path = paths
+    app = build_app(sample_path=sample_path, order_path=order_path, production_queue_path=production_queue_path)
 
     with pytest.raises(UnknownSampleError):
         app.order_controller.place_order("S-999", "고객사", 5)
@@ -79,8 +79,8 @@ def test_build_app_routes_order_placement_through_referential_integrity_check(pa
 
 
 def test_build_app_order_placement_succeeds_for_known_sample_and_persists(paths):
-    sample_path, order_path = paths
-    app = build_app(sample_path=sample_path, order_path=order_path)
+    sample_path, order_path, production_queue_path = paths
+    app = build_app(sample_path=sample_path, order_path=order_path, production_queue_path=production_queue_path)
     app.sample_controller.register("S-001", "웨이퍼", 1.0, 0.9)
 
     result = app.order_controller.place_order("S-001", "고객사", 5)
@@ -92,8 +92,8 @@ def test_build_app_order_placement_succeeds_for_known_sample_and_persists(paths)
 
 
 def test_history_controller_reads_through_json_backed_adapter_including_rejected(paths):
-    sample_path, order_path = paths
-    app = build_app(sample_path=sample_path, order_path=order_path)
+    sample_path, order_path, production_queue_path = paths
+    app = build_app(sample_path=sample_path, order_path=order_path, production_queue_path=production_queue_path)
 
     app.sample_controller.register("S-001", "웨이퍼", 1.0, 0.9)
     order = app.order_controller.place_order("S-001", "고객사", 5)
@@ -113,10 +113,10 @@ def test_history_controller_reads_through_json_backed_adapter_including_rejected
 
 
 def test_entering_production_menu_polls_scheduler_and_completes_finished_job(paths):
-    sample_path, order_path = paths
+    sample_path, order_path, production_queue_path = paths
     clock = FakeClock(datetime(2026, 7, 15, 9, 0, 0))
     io = ScriptedConsoleIO(["0", "0"])  # back out of the production-line submenu each time it's entered
-    app = build_app(io=io, clock=clock, sample_path=sample_path, order_path=order_path)
+    app = build_app(io=io, clock=clock, sample_path=sample_path, order_path=order_path, production_queue_path=production_queue_path)
 
     # Set up: register a sample with 0 stock, place + approve an order so
     # it lands in the production queue (PRODUCING).
@@ -140,10 +140,10 @@ def test_entering_production_menu_polls_scheduler_and_completes_finished_job(pat
 
 
 def test_production_menu_detail_view_shows_order_quantity_stock_shortage_and_completion(paths):
-    sample_path, order_path = paths
+    sample_path, order_path, production_queue_path = paths
     clock = FakeClock(datetime(2026, 7, 15, 9, 0, 0))
     io = ScriptedConsoleIO(["1", "0", "0"])  # view detail, back out, back out
-    app = build_app(io=io, clock=clock, sample_path=sample_path, order_path=order_path)
+    app = build_app(io=io, clock=clock, sample_path=sample_path, order_path=order_path, production_queue_path=production_queue_path)
 
     app.sample_controller.register("S-001", "웨이퍼", 2.0, 0.5)
     order = app.order_controller.place_order("S-001", "고객사", 10)
@@ -187,9 +187,9 @@ def test_later_order_skips_production_if_stock_replenished_by_real_partial_progr
     total_time elapses, crediting only the remaining (not yet credited)
     units at that point.
     """
-    sample_path, order_path = paths
+    sample_path, order_path, production_queue_path = paths
     clock = FakeClock(datetime(2026, 7, 15, 9, 0, 0))
-    app = build_app(clock=clock, sample_path=sample_path, order_path=order_path)
+    app = build_app(clock=clock, sample_path=sample_path, order_path=order_path, production_queue_path=production_queue_path)
 
     app.sample_controller.register("S-001", "웨이퍼", 1.0, 0.8)  # avg_time=1.0, yield=0.8, stock=0
 
