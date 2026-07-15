@@ -154,9 +154,9 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 
 **compliance-reviewer 체크포인트**: `data-monitor`의 절대 임계값 분류와 혼동되지 않고, 이 메뉴만 수요-상대 분류를 쓰는지.
 
-**scenario-tester 체크포인트**: "여러 상태의 주문이 섞인 상태에서 모니터링 조회 → REJECTED 제외 확인, 재고 분류 확인" 시나리오.
+**scenario-tester 체크포인트**: "여러 상태의 주문이 섞인 상태에서 모니터링 조회 → REJECTED 제외 확인, 재고 분류 확인" 시나리오. 반드시 `app.run()`(실제 메뉴 디스패치 경로)으로 구동할 것 (Step 2-4 교훈 반영).
 
-상태: ⬜ 대기
+상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 예정)
 
 ### Step 2-7 — 데이터 영속성 + 외부 도구 연동 확인
 
