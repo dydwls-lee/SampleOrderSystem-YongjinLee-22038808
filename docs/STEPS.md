@@ -168,6 +168,13 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 
 **구현 목표**: 앱을 재시작해도 데이터가 유지되고, `dummy-data-generator`/`data-monitor`가 같은 데이터 디렉토리를 공유해 정상 연동되는지 확인.
 
+**구현 계획 (이 스텝은 순수 검증 스텝 — 신규 통합 코드 없음)**
+Step 1에서 이미 저장 경로를 저장소 루트 기준 절대경로(`integration/paths.py`)로 고정했고, `data-monitor`(`python -m data_monitor <data_dir>`)와 `dummy-data-generator`(`run.py --data-dir <dir>`)는 둘 다 데이터 디렉토리를 인자로 받는 구조라 이미 같은 디렉토리를 가리킬 수 있다. 따라서 이 스텝에서 새로 작성할 통합 코드는 없고, `scenario-tester`가 세 프로세스(메인 앱 `build_app()`, `dummy-data-generator`, `data-monitor`)를 같은 임시 데이터 디렉토리로 실제 구동해 교차 검증하는 것이 계획의 전부다:
+1. `build_app()`으로 시료/주문 등록 → 새 `build_app()` 인스턴스(재시작 시뮬레이션)로 재조회해 유지되는지 확인.
+2. `dummy-data-generator`의 `run.py --data-dir <같은 디렉토리>`로 데이터 추가 → 메인 앱에서 재조회해 보이는지 확인.
+3. `data_monitor.repository.ReadOnlyJsonRepository(<같은 디렉토리>)`로 동일 데이터가 보이는지, `REJECTED` 포함 집계 등 이 도구만의 규칙이 깨지지 않는지 확인.
+불일치가 발견되면 그 시점에 원인(스키마 필드명 차이 등)을 `docs/DECISIONS.md`에 기록하고 대응한다.
+
 **확인 체크리스트**
 - [ ] 앱을 껐다 켜도 이전 데이터가 유지되는지
 - [ ] `dummy-data-generator`로 생성한 데이터가 이 앱에서 정상 조회되는지
@@ -177,7 +184,7 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 
 **scenario-tester 체크포인트**: "dummy-data-generator로 데이터 생성 → 메인 앱에서 조회 → data-monitor에서도 동일 데이터 확인" 시나리오.
 
-상태: ⬜ 대기
+상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 예정)
 
 ---
 
