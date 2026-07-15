@@ -99,9 +99,51 @@ def seed_step2_5() -> None:
     print(f"\nStep 2-5 시드 완료: CONFIRMED 1건({order_ready['orderId']}), RESERVED 1건({order_not_ready['orderId']})")
 
 
+def seed_step2_6() -> None:
+    """Step 2-6 (모니터링): a random baseline plus real orders driven through
+    the actual approve()/reject() flow covering every monitored status
+    (RESERVED, PRODUCING, CONFIRMED, REJECTED) across two samples with
+    different stock levels, so 상태별 주문 수 (REJECTED 제외) and 재고
+    현황(여유/부족/고갈) both have something meaningful to show.
+    """
+    _reset_data_dir()
+    _run_dummy_generator(samples=5, orders=8)
+
+    app = build_app()
+
+    # S-960: 여유 (stock comfortably covers outstanding demand)
+    app.sample_controller.register("S-960", "모니터링 데모 시료1", 1.0, 0.9)
+    sample_960 = app.sample_repo.get("S-960")
+    sample_960.stock = 90
+    app.sample_repo.update(sample_960)
+
+    order_confirmed = app.order_controller.place_order("S-960", "모니터링고객1", 10)
+    result_confirmed = app.approval_controller.approve(order_confirmed["orderId"])
+    print(f"CONFIRMED: {order_confirmed['orderId']} -> {result_confirmed['status']}")
+
+    order_reserved = app.order_controller.place_order("S-960", "모니터링고객2", 3)
+    print(f"RESERVED: {order_reserved['orderId']} -> {order_reserved['status']}")
+
+    order_rejected = app.order_controller.place_order("S-960", "모니터링고객3", 5)
+    result_rejected = app.approval_controller.reject(order_rejected["orderId"])
+    print(f"REJECTED (집계에서 제외돼야 함): {order_rejected['orderId']} -> {result_rejected['status']}")
+
+    # S-961: 고갈 (stock=0) -> forces a PRODUCING job
+    app.sample_controller.register("S-961", "모니터링 데모 시료2", 1.0, 0.5)
+    order_producing = app.order_controller.place_order("S-961", "모니터링고객4", 10)
+    result_producing = app.approval_controller.approve(order_producing["orderId"])
+    print(f"PRODUCING: {order_producing['orderId']} -> {result_producing['status']}")
+
+    print(
+        "\nStep 2-6 시드 완료: RESERVED 1, PRODUCING 1, CONFIRMED 1, REJECTED 1 "
+        "(집계 화면에서 REJECTED만 보이지 않아야 함), S-960=여유, S-961=고갈"
+    )
+
+
 SEEDS = {
     "step2-4": seed_step2_4,
     "step2-5": seed_step2_5,
+    "step2-6": seed_step2_6,
 }
 
 

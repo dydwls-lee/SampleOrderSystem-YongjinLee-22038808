@@ -149,14 +149,18 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 **구현 목표**: 상태별 집계(`REJECTED` 제외)와 재고 현황(여유/부족/고갈)이 실제 데이터로 동작하도록 조립.
 
 **확인 체크리스트**
-- [ ] 상태별 집계에서 `REJECTED`가 제외되는지 (결정 완료 사항)
-- [ ] 재고 여유/부족/고갈 분류가 수요 대비 상대값으로 정확히 계산되는지
+- [x] 상태별 집계에서 `REJECTED`가 제외되는지 (결정 완료 사항) — scenario-tester가 실제 `app.run()` 경유로 확인 (RESERVED/PRODUCING/CONFIRMED 1/1/1, REJECTED 미표시)
+- [x] 재고 여유/부족/고갈 분류가 수요 대비 상대값으로 정확히 계산되는지 — 재고0/수요10 시료 → 고갈, 재고90/수요13 시료 → 여유 확인
 
-**compliance-reviewer 체크포인트**: `data-monitor`의 절대 임계값 분류와 혼동되지 않고, 이 메뉴만 수요-상대 분류를 쓰는지.
+**compliance-reviewer 체크포인트**: ✅ PASS — `app.monitor_controller`가 실제 JSON 어댑터에 정상 연결됨, `_main_actions["4"]`가 `_monitor_menu`와 함께 갱신되어 있어 Step 2-4 버그 재발 없음, `status_counts()`가 REJECTED를 구조적으로 제외, `stock_status()`가 `data-monitor`의 절대 임계값 방식과 구분되는 수요-상대 분류를 사용함을 확인.
 
-**scenario-tester 체크포인트**: "여러 상태의 주문이 섞인 상태에서 모니터링 조회 → REJECTED 제외 확인, 재고 분류 확인" 시나리오. 반드시 `app.run()`(실제 메뉴 디스패치 경로)으로 구동할 것 (Step 2-4 교훈 반영).
+**scenario-tester 체크포인트**: ✅ PASS — `app.run()`(실제 메뉴 디스패치 경로, "4"→"1"→"2"→"0"→"0")으로 구동해 RESERVED/PRODUCING/CONFIRMED 상태별 집계(1/1/1)와 REJECTED 미노출, 재고 여유/고갈 분류 모두 확인.
 
-상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 예정)
+**추가 반영 사항 (이 스텝 확인 중 사람 파트너가 발견)**: 모니터링/시료/주문 조회 화면에서 한글과 영문이 섞인 컬럼(이름, 고객명)의 정렬이 행마다 어긋나는 것을 발견 — 원인은 `modules/console-mvc/view/formatters.py`가 f-string 패딩(`:<N`)을 문자 개수 기준으로 계산하는데, 한글은 터미널에서 실제로 2칸 폭을 차지해 한글 비중이 다른 행끼리 뒤따르는 컬럼이 어긋났던 것. `unicodedata.east_asian_width` 기반의 표시폭 계산 헬퍼(`_display_width`/`_pad`)를 추가해 `render_samples`/`render_orders`/`render_stock_status`에 적용(순수 View 포맷팅 수정이라 별도 DECISIONS.md 항목 없이 진행). 회귀 테스트 추가, console-mvc 90개 테스트 + 루트 66개 테스트 모두 통과. `console-mvc` `[ACTION] 36ff9c1`.
+
+**개발 편의 도구**: `scripts/seed_dummy_data.py step2-6` 추가 — RESERVED/PRODUCING/CONFIRMED/REJECTED 각 1건(S-960, S-961 두 시료에 분산, 여유/고갈 상태 모두 재현) 실제 승인/거절 흐름으로 세팅.
+
+상태: ✅ 완료 (사람 확인 완료)
 
 ### Step 2-7 — 데이터 영속성 + 외부 도구 연동 확인
 
