@@ -157,3 +157,10 @@
 - **결정**: B. `console-mvc`의 `ProductionJob`/`ProductionQueue`는 수정하지 않고(서브모듈 passive 원칙 유지), 통합 계층의 `ProductionScheduler`에 부분 진행률 계산·재고 반영 로직을 추가한다. 계산식: 경과분(`elapsed_minutes`) 기준 누적 완료 수량 = `floor(elapsed_minutes / total_time * actual_quantity)`(0~`actual_quantity` 범위로 클램프), 직전까지 반영한 누적 수량과의 차이(`delta`)만큼만 재고에 추가로 더한다. 최종 완료 시점에는 그동안 반영된 누적 수량을 제외한 나머지만 더하고, 기존과 동일하게 주문 수량만큼 차감한다(총 순증감은 기존과 동일하게 `actual_quantity - order.quantity`로 보존).
 - **반영한 문서**: 이 항목 자체(별도 PRD 문구 추가는 생략 — `integration/production_scheduler.py` 자체 docstring/코드 주석으로 계산식과 근거를 명시).
 - **반영한 코드**: `integration/production_scheduler.py`에 부분 진행률 반영 로직 추가 예정 (TDD로 구현 진행 중).
+
+### [2026-07-15] 생산라인 조회 화면 상세화 (예상완료시각/주문량/재고/부족분)
+
+- **배경**: 사용자가 Step 2-4 추가 요구로 생산 대기열 화면에 주문번호/주문량/재고/부족분/실생산량과 각 job의 예상완료시각을 함께 보여달라고 요청.
+- **핵심 이슈**: 예상완료시각은 `ProductionScheduler`의 경과시간 커서(cursor)에 의존하는데, 이 커서는 통합 계층에만 존재한다(`console-mvc`의 `ProductionJob`/`ProductionQueue`는 의도적으로 시간 상태를 갖지 않음 — 기존 결정 "생산완료 트리거 방식" 참조). 주문량/재고도 `console-mvc`의 `ProductionController`가 원래 갖고 있지 않은 `order_repo`/`sample_repo` 접근이 필요.
+- **결정**: 이 상세 화면 전체를 `console-mvc`를 수정하지 않고 통합 계층에 신규 모듈(`integration/production_dashboard.py`)로 구현한다. `ProductionScheduler`에 각 job(현재+대기)의 예상완료시각을 FIFO 누적으로 계산하는 메서드를 추가하고, 대시보드 모듈이 `ProductionQueue`(공개 API)·`OrderRepository`·`SampleRepository`·스케줄러를 조합해 행을 구성한다. `app_wiring.py`의 생산라인 메뉴는 기존 "폴링 후 위임" 방식 대신 이 상세 화면을 직접 출력하도록 완전히 대체한다. "부족분"은 승인 시점의 고정값이 아니라 **현재 재고 기준 실시간 값**(`max(주문량-현재재고, 0)`)으로 표시한다(과거값을 저장하려면 console-mvc 수정이 필요해 범위 밖으로 판단).
+- **반영한 코드**: `integration/production_scheduler.py`(estimated_completion_times 추가), `integration/production_dashboard.py`(신규), `integration/app_wiring.py`(생산라인 메뉴 교체) — TDD로 구현 진행 중.

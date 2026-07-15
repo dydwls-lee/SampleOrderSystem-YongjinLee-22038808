@@ -108,6 +108,18 @@ class ProductionScheduler:
 
         return completed
 
+    def estimated_completion_times(self) -> dict[str, datetime]:
+        """Scaffold (docs/DECISIONS.md, "생산라인 조회 화면 상세화") — not
+        yet implemented.
+
+        Will return the estimated wall-clock completion time for every
+        job currently in the queue (current + pending), keyed by
+        order_id, assuming FIFO back-to-back processing with no further
+        gaps. Read-only — must not mutate the cursor or any stock/order
+        state.
+        """
+        raise NotImplementedError
+
     def _credit_partial_progress(self, job: ProductionJob, elapsed_minutes: float) -> None:
         progressed_units = int(elapsed_minutes / job.total_time * job.actual_quantity)
         progressed_units = max(0, min(progressed_units, job.actual_quantity))
