@@ -12,6 +12,12 @@
 
 ## 대기 중 (Pending)
 
+(현재 대기 중인 항목 없음)
+
+---
+
+## 결정 완료 (Resolved)
+
 ### [2026-07-15] console-mvc의 Sample id 형식(S-NNN) 미검증
 
 - **배경**: Step 2-1(시료 관리 메뉴 통합) `compliance-reviewer`가 발견. `docs/SCHEMA.md`는 시료 ID 형식을 `S-NNN`으로 규정하고, `data-persistence`의 `Sample.__post_init__`는 이 정규식(`^S-\d{3,}$`)을 실제로 검증한다. 반면 `console-mvc`의 `Sample.__post_init__`(model/sample.py)은 id가 비어있지 않은지만 검사하고 형식(prefix/자릿수)은 검증하지 않는다. 통합 계층이 새로 만든 문제가 아니라 두 서브모듈 간 기존 검증 수준 불일치.
@@ -19,11 +25,21 @@
 - **선택지**:
   - (A) 그대로 둔다 — `data-persistence`가 최종 저장 시점에 어차피 검증하므로 사용자에게는 (다소 늦은 시점이지만) 에러가 보인다.
   - (B) `console-mvc`의 `Sample.__post_init__`에도 동일한 정규식 검증을 추가해 두 모듈의 검증 수준을 맞춘다 (서브모듈 코드 수정 필요).
-- **결정**: (대기 중)
+- **결정**: B
+- **반영한 문서**: 이 로그 항목 자체(별도 PRD 문구 변경 불필요 — `docs/SCHEMA.md`가 이미 `S-NNN` 형식을 규정하고 있음).
+- **반영한 코드**: 없음 — 이번 턴에서는 "주문 승인 결과 화면" 항목만 구현 대상으로 지정됨. 사용자 요청 시 별도로 착수 예정.
 
----
+### [2026-07-15] 주문 승인 결과 화면에 실생산량/총생산시간(재고부족 분기) 미표시
 
-## 결정 완료 (Resolved)
+- **배경**: Step 3 착수 전 원본 PDF(`[CRA_AI] Day3_개인과제_반도체시료관리_r1 2.pdf`)를 재검토하며 발견. PDF 17페이지의 "주문 승인/거절 예시 UI"는 재고 부족으로 PRODUCING으로 분기되는 순간, 화면에 "현재 재고", "부족분", "실생산량(206ea)", "총생산시간(165min)"을 함께 보여준다. 코드를 확인해보니 이 데이터 자체는 이미 전부 계산되어 있다 — `modules/console-mvc/controller/approval_controller.py`의 `approve()`는 PRODUCING 분기 시 `{"status": ..., "order": ..., "job": job}`을 반환하고 `job`(`ProductionJob`)에 `actual_quantity`/`total_time`이 들어 있다. 하지만 `modules/console-mvc/app/main.py`의 `_approve_order()`는 `result['status']`만 꺼내 `"승인 처리 완료: PRODUCING"`처럼 상태 문자열만 출력하고, 이미 계산되어 있는 `job` 정보는 버린다. 담당자가 이 정보를 보려면 별도로 "5.생산라인 조회" 메뉴로 다시 들어가야 한다.
+- **영향**: 기능 자체(승인 자동 분기, 생산 계산 공식)는 정확히 PRD/PDF와 일치하고 버그는 아니다 — 순수하게 승인 시점의 즉각적인 피드백 정보 표시 여부에 대한 UX 갭이다. PDF가 이 화면을 "예시(자유롭게 결정)"라고 명시하긴 했지만, 부족분/실생산량 정보 자체를 승인 시점에 보여주는 것은 예시 UI 전반에서 일관되게 강조된 흐름이라 완전히 누락하는 것은 원 기획 의도와는 다소 거리가 있어 보인다.
+- **선택지**:
+  - (A) 그대로 둔다 — 생산라인 조회 메뉴에서 언제든 같은 정보를 확인할 수 있으므로 기능상 누락은 아니다.
+  - (B) `console-mvc`의 `_approve_order()`/`render_...` 포맷터를 확장해, PRODUCING으로 분기된 경우 결과 메시지에 부족분·실생산량·총생산시간을 함께 출력한다 (오늘 진행한 정렬/안내문구 수정과 같은 성격의 View 레벨 개선, 서브모듈 코드 수정 필요, `docs/DECISIONS.md`에 남긴 기존 결정들과 충돌 없음).
+- **결정**: B. 함께 출력하고 "재고 부족. 부족분 x ea 생산 승인하시겠습니까? (실생산량 y ea / z min)" 출력 후 다시 승인/거절 선택을 통해 최종 승인되도록 한다. 이는 기존의 "재고 확인 후 자동 분기"에 사용자 확인 단계를 하나 추가하는 것으로, 재고가 충분한 경우(즉시 CONFIRMED)에는 영향이 없다 — 이 확인 단계는 PRODUCING(재고 부족) 분기에만 적용된다.
+- **구현 계획(scaffold)**: `ApprovalController`에 미리보기 전용 메서드 `preview_approval(order_id)`를 신설한다. 재고가 충분하면 `{"sufficient": True}`, 부족하면 상태를 변경하지 않고 `ProductionJob.from_shortage(...)`로 부족분/실생산량/총생산시간만 계산해 `{"sufficient": False, "shortage": ..., "actualQuantity": ..., "totalTime": ...}`를 반환한다(계산식은 기존 공식 재사용, 중복 구현 없음). `App._approve_order()`는 먼저 이 미리보기를 호출해, 충분하면 기존과 동일하게 즉시 승인하고, 부족하면 위 안내 문구를 출력한 뒤 Y/N을 다시 받아 Y면 `approve()`(PRODUCING, 큐 등록)를, N이면 `reject()`(REJECTED)를 호출한다. 승인 완료 메시지에도 `job.actual_quantity`/`job.total_time`을 함께 표시한다. 루트 통합 계층의 `_ApprovalControllerFacade`(`integration/app_wiring.py`)에도 `preview_approval` 패스스루를 추가해야 한다(스케줄러 동기화는 실제 상태 변경이 없는 미리보기 단계에서는 불필요).
+- **반영한 문서**: 이 항목 자체(계획 포함). `modules/console-mvc/docs/PRD.md`의 "주문 승인/거절" 행에 미리보기+재확인 흐름을 반영할지는 구현 완료 후 필요시 갱신.
+- **반영한 코드**: 진행 중 — 이 결정 직후 TDD로 구현.
 
 ### [2026-07-15] data-monitor의 REJECTED 상태 포함 여부
 
