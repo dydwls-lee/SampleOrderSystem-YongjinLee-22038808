@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 프로젝트 개요
 
-"반도체 시료 생산주문관리 시스템" — 가상의 반도체 회사 S-Semi의 시료(Sample) 생산/주문/재고를 콘솔 기반으로 관리하는 toy project. Clean Code 구현 연습을 목적으로 하며, PRD는 `[CRA_AI] Day3_개인과제_반도체시료관리_r1 2.pdf` 를 기준으로 한다.
+"반도체 시료 생산주문관리 시스템" — 가상의 반도체 회사 S-Semi의 시료(Sample) 생산/주문/재고를 콘솔 기반으로 관리하는 toy project. Clean Code 구현 연습을 목적으로 하며, PRD는 `[CRA_AI] Day3_개인과제_반도체시료관리_r1 2.pdf` 를 기준으로 한다. 구현 언어는 **Python**(루트 및 4개 서브모듈 전체 공통)이다.
 
 이 저장소(`SampleOrderSystem-YongjinLee-22038808`)는 **미션2: 프로젝트 개발**의 최종 결과물이다. 아래 4개 서브모듈은 각각 **미션1: PoC 개발**에서 별도 Repository로 제출된 것을 포함한 것으로, 이 시스템이 최종적으로 통합해야 할 컴포넌트다. 관리 편의를 위해 `modules/` 디렉토리 하위에 kebab-case 이름으로 모아둔다.
 
