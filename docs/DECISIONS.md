@@ -174,3 +174,11 @@
 - **결정**: B.
 - **쓰기 책임 주체**: 사용자 질의에 따라 추가 결정 — `ProductionScheduler`가 이미 재고/주문 갱신 시 저장소에 직접 쓰는 책임을 지고 있으므로(기존 `_complete_job`/`_credit_partial_progress`에서 `self._samples.update(...)`/`self._orders.update(...)` 직접 호출), 새 큐 저장소도 같은 원칙으로 `ProductionScheduler`가 직접 쓴다. 다만 job이 큐에 처음 들어가는 시점(`ApprovalController.approve()`, `console-mvc` 내부)은 스케줄러 밖에서 일어나므로, 기존 주문생성 파사드(`OrderCreationService`)와 같은 패턴으로 `approve()`를 감싸는 얇은 파사드를 통합 계층에 두고, 승인 직후 `scheduler.sync()`(신규 public 메서드, 실제 직렬화 로직은 스케줄러에만 존재)를 호출하도록 한다. 즉 쓰기 트리거는 두 지점(승인 파사드, `check_and_complete()` 내부)이지만 실제 직렬화/쓰기 로직은 스케줄러(및 그 repository) 한 곳에 모은다.
 - **반영한 코드**: `integration/production_queue_repository.py`(신규, JSON 스냅샷 저장/복원), `integration/production_scheduler.py`(repository 주입, `sync()`/복원 메서드 추가), `integration/paths.py`(`PRODUCTION_QUEUE_PATH` 추가), `integration/app_wiring.py`(시작 시 스냅샷 로드해 큐 복원, 승인 컨트롤러 파사드로 감싸 승인 직후 동기화) — TDD로 구현 진행 중.
+
+### [2026-07-15] 생산라인 조회 화면의 "총생산시간" → "남은시간"으로 교체
+
+- **배경**: 사용자가 `python run.py`로 확인 중 "1분 지나도 시간이 안 바뀐다"고 문의. 원인 확인 결과 화면에 표시되던 값은 "총생산시간"(그 job 전체에 걸리는 고정된 총 소요시간)이었고, 이건 원래 시간이 지나도 바뀌지 않는 고정값이라 혼란을 유발함. "예상완료시각"(`estimatedCompletion`)도 `시작시각+총생산시간`으로 정의상 고정값이라 재조회해도 안 바뀌는 게 맞음(수학적으로 경과시간 항이 상쇄됨) — 이건 버그가 아니라 실시간성이 체감되는 값이 화면에 없었던 것.
+- **결정**: "총생산시간" 컬럼을 삭제하고, 매 조회마다 실제로 값이 줄어드는 **"남은시간"**(`remainingMinutes`, `estimatedCompletion - 지금시각`)을 추가한다. "예상완료시각"은 그대로 유지(고정 목표 시각으로서 의미가 있으므로).
+- **구현 메모**: `ProductionScheduler`에 현재 시각을 노출하는 `now()`를 추가하고, `production_dashboard.build_rows()`에서 `estimated_completion_times()` 결과와 `now()`를 이용해 `remainingMinutes`를 계산한다(기존 FIFO 누적 로직을 중복 구현하지 않음).
+- **이번엔 스캐폴드 생략**: 사용자 지시에 따라 별도 `[PLAN]` 스캐폴드 커밋 없이, 이 결정 기록만 `[PLAN]`으로 커밋하고 바로 `[ACTION]` 구현으로 진행한다.
+- **반영한 코드**: `integration/production_scheduler.py`(`now()` 추가), `integration/production_dashboard.py`(`totalTime` 제거, `remainingMinutes` 추가 및 렌더링 반영) — 구현 진행 중.
