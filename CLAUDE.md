@@ -9,6 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - @docs/PRD.md — 제품 요구사항 (도메인 모델, 기능 명세, 서브모듈 구성)
 - @docs/SCHEMA.md — Sample/Order 공유 데이터 스키마 (Single Source of Truth)
 - @docs/HARNESS.md — 에이전틱 개발 오케스트레이션 (에이전트 역할·실행 순서)
+- @docs/DECISIONS.md — 개발 결정 기록 (사람 파트너 개입이 필요했던 이슈와 결정 내용)
 
 ## 프로젝트 개요
 
