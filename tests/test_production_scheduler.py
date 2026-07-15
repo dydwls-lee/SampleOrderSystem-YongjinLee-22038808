@@ -116,6 +116,101 @@ def test_poll_after_total_time_elapsed_completes_job(wiring, clock):
     assert sample.stock == 10
 
 
+def test_partial_progress_credits_stock_proportionally_before_completion(wiring, clock):
+    """job: actual_quantity=20, total_time=40 (from the `wiring` fixture).
+
+    At elapsed=10min (1/4 of total_time), 1/4 of 20 units = 5 should be
+    credited to stock. At elapsed=20min (1/2), 10 units total should be
+    credited (5 more added on top of the first 5). The order must remain
+    PRODUCING and the job must remain queued until total_time fully
+    elapses — partial credit does not complete the job early.
+    """
+    scheduler, queue, order_repo, sample_repo, job = wiring
+
+    scheduler.check_and_complete()  # first observation, records start, no credit yet
+    assert sample_repo.get("S-001").stock == 0
+
+    clock.advance(minutes=10)  # 1/4 of total_time(40)
+    completed = scheduler.check_and_complete()
+    assert completed == []
+    assert sample_repo.get("S-001").stock == 5  # floor(10/40*20) = 5
+    assert len(queue) == 1
+    assert order_repo.get("ORD-20260715-0001").status == OrderStatus.PRODUCING
+
+    clock.advance(minutes=10)  # elapsed=20, 1/2 of total_time
+    completed = scheduler.check_and_complete()
+    assert completed == []
+    assert sample_repo.get("S-001").stock == 10  # floor(20/40*20) = 10
+    assert len(queue) == 1
+
+
+def test_partial_progress_does_not_double_credit_at_final_completion(wiring, clock):
+    """After partial credits bring stock to 10 (out of actual_quantity=20),
+    completion must only add the REMAINING 10 units (not all 20 again),
+    then deduct the order quantity(10) as usual. Net stock after
+    completion must equal the same total as if no partial crediting had
+    happened at all: 0 + actual_quantity(20) - order.quantity(10) = 10.
+    """
+    scheduler, queue, order_repo, sample_repo, job = wiring
+
+    scheduler.check_and_complete()  # records start
+    clock.advance(minutes=20)  # halfway: credits 10 units
+    scheduler.check_and_complete()
+    assert sample_repo.get("S-001").stock == 10
+
+    clock.advance(minutes=20)  # total elapsed = 40 = total_time -> full completion
+    completed = scheduler.check_and_complete()
+
+    assert len(completed) == 1
+    assert len(queue) == 0
+    assert order_repo.get("ORD-20260715-0001").status == OrderStatus.CONFIRMED
+    # remaining 10 units credited (20 total - 10 already credited), then -10 for the order
+    assert sample_repo.get("S-001").stock == 10
+
+
+def test_partial_progress_resets_for_the_next_job_in_queue(clock):
+    """Once one job completes and the next becomes current, its partial
+    progress must start fresh from 0 -- not inherit the previous job's
+    credited-units count.
+    """
+    sample_repo = InMemorySampleRepository()
+    order_repo = InMemoryOrderRepository()
+    queue = ProductionQueue()
+
+    sample_repo.add(Sample(id="S-001", name="웨이퍼", avg_production_time=1.0, yield_rate=1.0, stock=0))
+
+    for i in (1, 2):
+        order = Order(
+            order_id=f"ORD-20260715-000{i}",
+            sample_id="S-001",
+            customer_name="고객사",
+            quantity=5,
+            created_at="2026-07-15T09:00:00",
+        )
+        order.transition_to(OrderStatus.PRODUCING)
+        order_repo.add(order)
+        job = ProductionJob.from_shortage(
+            order_id=f"ORD-20260715-000{i}",
+            sample_id="S-001",
+            shortage=5,
+            yield_rate=1.0,
+            avg_production_time=1.0,
+        )
+        queue.enqueue(job)  # total_time = 5 minutes each
+
+    scheduler = ProductionScheduler(queue, order_repo, sample_repo, clock=clock)
+
+    scheduler.check_and_complete()  # records start for job1
+    clock.advance(minutes=5)  # completes job1 exactly, job2 becomes current with 0 elapsed
+    scheduler.check_and_complete()
+    assert order_repo.get("ORD-20260715-0001").status == OrderStatus.CONFIRMED
+    stock_after_job1 = sample_repo.get("S-001").stock
+
+    clock.advance(minutes=2)  # 2/5 of job2's total_time(5) -> 2 units, not inherited from job1
+    scheduler.check_and_complete()
+    assert sample_repo.get("S-001").stock == stock_after_job1 + 2
+
+
 def test_completing_multiple_finished_jobs_in_one_poll(clock):
     sample_repo = InMemorySampleRepository()
     order_repo = InMemoryOrderRepository()

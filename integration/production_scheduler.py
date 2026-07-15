@@ -1,4 +1,6 @@
-"""Automatic PRODUCING -> CONFIRMED transition scheduler.
+"""Automatic PRODUCING -> CONFIRMED transition scheduler, with
+time-proportional partial output credited while a job is still in
+progress.
 
 Decision (docs/DECISIONS.md, "생산 완료(PRODUCING -> CONFIRMED) 전이의 담당
 모듈 미정" and "생산완료(PRODUCING -> CONFIRMED) 트리거 방식", option B): the
@@ -10,11 +12,28 @@ has a `total_time` (minutes) but no wall-clock timestamp of when it
 started, and `ProductionQueue` only exposes `current()` (a peek) with no
 "job started" hook. This scheduler works around that without touching
 console-mvc's code: it records, itself, the first wall-clock moment a
-given job is observed as `queue.current()`, keyed by `order_id` (unique
-per job). `check_and_complete()` is meant to be called from the
-integration layer's own wiring at interaction points (see
-`integration.app_wiring` for where it is actually hooked in) — never from
-inside console-mvc's own loop.
+given job is observed as `queue.current()`. `check_and_complete()` is
+meant to be called from the integration layer's own wiring at
+interaction points (see `integration.app_wiring` for where it is
+actually hooked in) — never from inside console-mvc's own loop.
+
+Decision (docs/DECISIONS.md, "생산 진행 중 시간 비례 부분 산출량 반영"): a
+single production line produces samples one at a time
+(`avg_production_time` is per-unit), so while a job is still in
+progress, the units already produced should already be usable stock —
+not withheld until the whole job finishes. Partial credit formula:
+given `elapsed_minutes` since the job became current, the cumulative
+completed-unit count is
+`floor(elapsed_minutes / job.total_time * job.actual_quantity)`
+(clamped to `[0, actual_quantity]`; note `total_time == avg_time *
+actual_quantity` exactly, so this is equivalent to
+`floor(elapsed_minutes / avg_time)` without needing `avg_time`
+separately). Only the delta versus what was already credited is added
+to stock on each poll, so repeated polls never double-count. At final
+completion, only the remaining (not-yet-credited) units are added,
+then the order's quantity is deducted as before — the total net effect
+across the job's lifetime is unchanged: `+actual_quantity
+-order.quantity`.
 """
 
 from __future__ import annotations
@@ -50,9 +69,14 @@ class ProductionScheduler:
         # backlogged jobs in one go, matching how a real single production
         # line would have processed them back-to-back without gaps.
         self._cursor: datetime | None = None
+        # Units already credited to stock for the CURRENT job (resets to 0
+        # whenever the cursor is (re)established for a new job).
+        self._credited_units = 0
 
     def check_and_complete(self) -> list[dict]:
-        """Complete every current job whose production time has elapsed.
+        """Complete every current job whose production time has elapsed,
+        crediting partial output proportionally for the job still in
+        progress (if any) along the way.
 
         Loops so that, if nobody polled for a while, multiple jobs that
         finished in the meantime are all completed in one call. Returns
@@ -63,21 +87,40 @@ class ProductionScheduler:
             job = self._queue.current()
             if job is None:
                 self._cursor = None
+                self._credited_units = 0
                 break
 
             if self._cursor is None:
                 # First time we've observed this job as current: this is
                 # our only signal for "production started now".
                 self._cursor = self._clock()
+                self._credited_units = 0
                 break
 
             elapsed_minutes = (self._clock() - self._cursor).total_seconds() / 60
             if elapsed_minutes < job.total_time:
+                self._credit_partial_progress(job, elapsed_minutes)
                 break
 
             self._cursor += timedelta(minutes=job.total_time)
             completed.append(self._complete_job(job))
+            self._credited_units = 0
+
         return completed
+
+    def _credit_partial_progress(self, job: ProductionJob, elapsed_minutes: float) -> None:
+        progressed_units = int(elapsed_minutes / job.total_time * job.actual_quantity)
+        progressed_units = max(0, min(progressed_units, job.actual_quantity))
+        delta = progressed_units - self._credited_units
+        if delta <= 0:
+            return
+
+        sample = self._samples.get(job.sample_id)
+        if sample is None:
+            raise ValueError(f"unknown sample id: {job.sample_id}")
+        sample.stock += delta
+        self._samples.update(sample)
+        self._credited_units = progressed_units
 
     def _complete_job(self, job: ProductionJob) -> dict:
         order = self._orders.get(job.order_id)
@@ -87,9 +130,12 @@ class ProductionScheduler:
         if sample is None:
             raise ValueError(f"unknown sample id: {job.sample_id}")
 
-        # Net effect: surplus production (actual_quantity over-produces
-        # relative to the shortage) stays behind as stock.
-        sample.stock += job.actual_quantity
+        # Only the units not already credited via partial progress are
+        # added here, so the total added across the job's lifetime is
+        # exactly actual_quantity regardless of how many partial polls
+        # happened in between.
+        remaining_units = job.actual_quantity - self._credited_units
+        sample.stock += remaining_units
         sample.stock -= order.quantity
         self._samples.update(sample)
 
