@@ -146,9 +146,9 @@
 - **선택지**:
   - (A) 이미 존재하는 `data-monitor` 독립 도구를 안내 (같은 `data/` 디렉토리를 읽기 전용으로 보면서 REJECTED 포함 전체 이력 제공)
   - (B) 통합 콘솔 앱(`console-mvc`) 자체에 "주문 이력 조회" 메뉴를 새로 추가 (REJECTED 포함 전체 주문 목록 + 상태별 필터)
-- **결정**: 처음엔 (A)로 답변했으나, 사용자가 "console에서도 볼 수 있게" 재요청 → (B)로 변경. `console-mvc`에 7번째 메뉴 "주문 이력 조회"를 신규 추가한다. 기존 "모니터링" 메뉴의 REJECTED 제외 규칙은 상태별 집계에만 적용되고 그대로 유지, 새 메뉴는 개별 주문 열람 용도로 REJECTED를 포함한다.
-- **반영한 문서**: 루트 `docs/PRD.md`(§4에 항목7 추가), `modules/console-mvc/docs/PRD.md`(메인 루프 요구사항·Controller 책임표·완료기준에 반영).
-- **반영한 코드**: `modules/console-mvc`에 `HistoryController` 신규 추가 + `app/main.py`/`view/formatters.py` 메뉴 연결, 루트 `integration/app_wiring.py`에 실제 Repository로 wiring 예정 (TDD로 구현 진행 중).
+- **결정**: 처음엔 (A)로 답변했으나, 사용자가 "console에서도 볼 수 있게" 재요청 → (B)로 변경. **[정정, 2026-07-15 재논의]** 최초 구현은 독립된 7번째 메뉴 "주문 이력 조회"로 추가했으나, 사용자가 "2. 시료 주문 메뉴 안에 전체 주문 조회 기능만 들어가면 좋겠다"고 재요청 → 독립 메뉴를 없애고 "시료 주문" 메뉴의 하위 옵션(`2.전체 주문 조회`)으로 이동. 상태별 필터 기능은 범위 축소로 함께 제거(전체 조회만 유지). 기존 "모니터링" 메뉴의 REJECTED 제외 규칙은 그대로 유지, 이 하위 옵션은 개별 주문 열람 용도로 REJECTED를 포함한다.
+- **반영한 문서**: 루트 `docs/PRD.md`(§4 항목2에 통합, 독립 항목7 제거), `modules/console-mvc/docs/PRD.md`(메인 루프 요구사항 6개로 환원, 시료 주문 행에 반영, 완료기준 문구 수정).
+- **반영한 코드**: `modules/console-mvc`에 `HistoryController` 추가(이제 `list_all()`만 제공) + `app/main.py`의 "시료 주문" 메뉴에 하위 옵션으로 연결(독립 메뉴/`_history_menu` 제거), 루트 `integration/app_wiring.py`는 코드 변경 없이 그대로 동작(같은 `app.history_controller` 속성을 참조), 루트 테스트에서 제거된 `list_by_status` 참조 정리. 콘솔 저장소는 `[PLAN] 90156f4`/`[ACTION] 1c33521`로 재커밋(원래 커밋은 push 전이라 리셋 후 재작성), 루트는 이 정정 커밋으로 반영.
 
 ### [2026-07-15] 생산 진행 중 시간 비례 부분 산출량 반영
 

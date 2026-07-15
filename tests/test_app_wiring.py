@@ -104,14 +104,12 @@ def test_history_controller_reads_through_json_backed_adapter_including_rejected
     persisted = DpOrderRepository(path=order_path).find_all()
     assert persisted[0].status == "REJECTED"
 
-    # app.history_controller must read through the SAME adapter/path, not
-    # the in-memory repository App.__init__ constructs by default.
+    # app.history_controller (surfaced as "전체 주문 조회" under the 시료
+    # 주문 menu) must read through the SAME adapter/path, not the
+    # in-memory repository App.__init__ constructs by default.
     history = app.history_controller.list_all()
     assert len(history) == 1
     assert history[0]["status"] == "REJECTED"
-
-    rejected_only = app.history_controller.list_by_status("REJECTED")
-    assert len(rejected_only) == 1
 
 
 def test_entering_production_menu_polls_scheduler_and_completes_finished_job(paths):

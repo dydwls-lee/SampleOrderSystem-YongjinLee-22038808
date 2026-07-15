@@ -98,7 +98,7 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 
 **scenario-tester 체크포인트**: ✅ PASS — 13개 체크 전부 통과(재고충분→CONFIRMED, 재고부족→PRODUCING+큐등록+공식값 일치, 거절→REJECTED 영속화, Step 1 스케줄러가 실제로 job을 완료 처리하는 교차검증까지).
 
-**추가 반영 사항 (이 스텝 확인 중 발견 및 추가)**: 사람 파트너가 확인 중 REJECTED 처리한 주문을 콘솔에서 볼 방법이 없다는 것을 발견. 결정 근거: [DECISIONS.md](DECISIONS.md) "REJECTED 주문을 콘솔에서 직접 조회하는 방법". `console-mvc`에 7번째 메뉴 "주문 이력 조회"(`HistoryController`, REJECTED 포함 전체 조회 + 상태별 필터)를 신규 추가하고 통합 계층(`app_wiring.py`)에서 실제 JSON 저장소로 연결. TDD로 구현, `console-mvc` 92개 테스트 + 루트 통합 36개 테스트 모두 통과(`[ACTION]` 커밋 `263a1ee`, `fa83a93`). 기존 "모니터링" 메뉴의 REJECTED 제외 규칙은 그대로 유지됨을 함께 확인. 사람 파트너가 `python run.py`로 실제 동작 확인 완료.
+**추가 반영 사항 (이 스텝 확인 중 발견 및 추가, 이후 정정됨)**: 사람 파트너가 확인 중 REJECTED 처리한 주문을 콘솔에서 볼 방법이 없다는 것을 발견. 결정 근거: [DECISIONS.md](DECISIONS.md) "REJECTED 주문을 콘솔에서 직접 조회하는 방법". 최초에는 `console-mvc`에 독립된 7번째 메뉴 "주문 이력 조회"(`HistoryController`, 전체 조회 + 상태별 필터)로 구현했으나, 사람 파트너 재요청으로 **"시료 주문" 메뉴의 하위 옵션(`2.전체 주문 조회`)으로 이동, 상태별 필터는 범위 축소로 제거**(`console-mvc` `[PLAN] 90156f4`/`[ACTION] 1c33521`). 통합 계층(`app_wiring.py`)은 코드 변경 없이 동일하게 동작(같은 `app.history_controller` 속성 참조), 루트 테스트만 제거된 메서드 참조 정리. TDD로 구현, `console-mvc` 89개 테스트 + 루트 통합 40개 테스트 모두 통과. 기존 "모니터링" 메뉴의 REJECTED 제외 규칙은 그대로 유지됨을 함께 확인. 사람 파트너가 `python run.py`로 실제 동작 확인 완료.
 
 상태: ✅ 완료 (사람 확인 완료 — 원 스코프 3항목 + 추가 기능 "주문 이력 조회" 모두 포함)
 
