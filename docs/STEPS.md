@@ -75,15 +75,15 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 **구현 목표**: 주문 생성이 Step 1의 `OrderCreationService`(sampleId 검증)를 거쳐 처리되도록 조립.
 
 **확인 체크리스트**
-- [ ] 존재하는 시료로 주문 시 `RESERVED` 주문 생성
-- [ ] 존재하지 않는 시료로 주문 시 거부되고 명확한 에러 메시지 표시
-- [ ] 주문번호 형식이 올바른지
+- [x] 존재하는 시료로 주문 시 `RESERVED` 주문 생성 — scenario-tester가 실제 통합 코드 경로로 확인
+- [x] 존재하지 않는 시료로 주문 시 거부되고 명확한 에러 메시지 표시 — `UnknownSampleError`(ValueError 서브클래스)로 거부, 영속화 이전에 차단됨 확인
+- [x] 주문번호 형식이 올바른지 — `ORD-YYYYMMDD-NNNN` 형식 확인
 
-**compliance-reviewer 체크포인트**: 참조무결성 검증이 실제로 통합 계층(서비스)에서 이뤄지고 있는지(우연히 `console-mvc` 자체 체크에만 의존하고 있지 않은지), `docs/PRD.md` §7 항목2와 일치하는지.
+**compliance-reviewer 체크포인트**: ✅ PASS — "시료 주문" 메뉴가 `_OrderControllerFacade`를 통해 실제로 `OrderCreationService`를 경유(우회 경로 없음), 서비스 자체 sampleId 검증 + `OrderController`의 기존 검증이 독립적으로 둘 다 존재(결정한 defense-in-depth 그대로), Step 2-1과 동일한 JSON 영속화 경로 사용, `UnknownSampleError`가 앱의 기존 `try/except ValueError`에 안전하게 잡혀 크래시 없음.
 
-**scenario-tester 체크포인트**: "시료 등록 → 그 시료로 주문 생성 → RESERVED 확인", "존재하지 않는 시료 ID로 주문 시도 → 거부 확인" 두 시나리오.
+**scenario-tester 체크포인트**: ✅ PASS — 실제 `build_app()` 경유로 등록→주문(RESERVED, 주문번호 형식 확인, orders.json 기록 확인)과 존재하지 않는 시료ID 주문 시도(거부, orders.json 미기록 확인) 두 시나리오 모두 통과, 흔적 없이 정리됨.
 
-상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 완료, 사람 확인 대기)
+상태: ✅ 완료 (사람 확인 완료)
 
 ### Step 2-3 — 주문 승인/거절 메뉴 통합
 
