@@ -157,6 +157,23 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 
 상태: ⬜ 대기
 
+### Step 2-8 — 주문 이력 조회 메뉴 추가 (신규 기능)
+
+Step 2-3 확인 중 사용자 요청으로 추가된 기능. 결정 근거: [DECISIONS.md](DECISIONS.md) "REJECTED 주문을 콘솔에서 직접 조회하는 방법".
+
+**구현 목표**: `console-mvc`에 7번째 메뉴 "주문 이력 조회"를 추가해 상태 무관(REJECTED 포함) 전체 주문 목록/상태별 필터 조회를 제공하고, 통합 계층에서 실제 JSON 저장소로 wiring.
+
+**확인 체크리스트**
+- [x] `console-mvc`에 `HistoryController` 추가, 메인 메뉴 7번에 연결, 92개 테스트 통과 (`[ACTION] 263a1ee`)
+- [x] 통합 계층(`app_wiring.py`)에서 `HistoryController`가 실제 JSON 어댑터를 사용하는지 테스트로 확인 (`[ACTION] fa83a93`) — REJECTED 주문이 실제로 조회됨을 확인
+- [ ] (사람) 실제 콘솔 앱에서 7번 메뉴로 REJECTED 주문이 보이는지 직접 확인
+
+**compliance-reviewer 체크포인트**: 기존 "모니터링" 메뉴의 REJECTED 제외 규칙이 이번 변경으로 훼손되지 않았는지 (두 메뉴가 독립적으로 동작하는지).
+
+**scenario-tester 체크포인트**: "시료 등록 → 주문 → 거절 → 주문 이력 조회에서 REJECTED로 표시 확인 → 모니터링 메뉴에서는 집계 제외 유지 확인" 시나리오.
+
+상태: 🔄 진행 중 (구현 완료, compliance-reviewer/scenario-tester 실행 예정)
+
 ---
 
 ## Step 3 — 전체 통합 E2E 시나리오 (최종 확인)
