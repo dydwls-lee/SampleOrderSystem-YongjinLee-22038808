@@ -1,0 +1,137 @@
+"""Wires console-mvc's `App` to the pinned-path data-persistence
+repositories via the integration-layer adapters, and swaps in the
+order-creation service + production scheduler.
+
+Known architectural limitation (documented per this integration-builder's
+brief, not hidden): `App.__init__` (modules/console-mvc/app/main.py) does
+not accept injected repositories — it always constructs its own
+`InMemorySampleRepository`/`InMemoryOrderRepository` internally — and its
+main loop (`App.run`) is not built to be subclassed or hooked for the
+production-completion polling described in
+docs/DECISIONS.md ("생산완료 트리거 방식", option B). Modifying
+console-mvc to add extension points is out of scope for the integration
+layer (it must stay untouched). The pragmatic v1 chosen here is to
+**re-wire an already-constructed `App` instance after the fact**:
+
+1. Replace `app.sample_repo` / `app.order_repo` with the JSON-backed
+   adapters, and rebuild every controller that depends on them —
+   necessary because each controller captured the original in-memory
+   repository *instances* by reference inside `App.__init__`, so merely
+   reassigning `app.sample_repo` would not change what the controllers
+   already hold.
+2. Replace `app.order_controller` with a thin facade whose
+   `place_order(...)` routes through `OrderCreationService` (so the
+   '시료 주문' menu gets the explicit referential-integrity check),
+   while the underlying real `OrderController` remains reachable via the
+   service for anything else that needs it.
+3. Monkey-patch the bound `app._production_menu` / `app._monitor_menu`
+   methods on the *instance* (not the class, not console-mvc's source)
+   so that entering either menu first polls the production scheduler
+   once. This is the pragmatic "interaction-driven polling" hook: the
+   scheduler is also polled once at process startup (see `run.py`), so
+   jobs can complete even before either menu is first opened.
+
+If a cleaner extension point is ever added to console-mvc's `App` (e.g.
+a constructor that accepts repositories, or a pluggable pre-menu hook),
+this re-wiring step can be deleted in favor of passing things in
+directly.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+from integration import bootstrap
+
+bootstrap.ensure_module_paths()
+
+from app.main import App  # noqa: E402
+from controller.approval_controller import ApprovalController  # noqa: E402
+from controller.monitor_controller import MonitorController  # noqa: E402
+from controller.order_controller import OrderController  # noqa: E402
+from controller.release_controller import ReleaseController  # noqa: E402
+from controller.sample_controller import SampleController  # noqa: E402
+from controller.summary_controller import SummaryController  # noqa: E402
+from data_persistence.order_repository import OrderRepository as DpOrderRepository  # noqa: E402
+from data_persistence.sample_repository import SampleRepository as DpSampleRepository  # noqa: E402
+from view.console_io import ConsoleIO  # noqa: E402
+
+from integration.adapters import OrderRepositoryAdapter, SampleRepositoryAdapter  # noqa: E402
+from integration.order_service import OrderCreationService  # noqa: E402
+from integration.paths import ORDERS_PATH, SAMPLES_PATH  # noqa: E402
+from integration.production_scheduler import ProductionScheduler  # noqa: E402
+
+
+class _OrderControllerFacade:
+    """Adapts OrderCreationService to the `place_order(...)` call shape
+    that `App._place_order` expects, so the '시료 주문' menu is routed
+    through the referential-integrity-checking service without any
+    change to console-mvc's `App` code.
+    """
+
+    def __init__(self, service: OrderCreationService) -> None:
+        self._service = service
+
+    def place_order(self, sample_id: str, customer_name: str, quantity: int) -> dict:
+        return self._service.create_order(sample_id, customer_name, quantity)
+
+
+def build_app(
+    io: ConsoleIO | None = None,
+    clock: Callable[[], datetime] = datetime.now,
+    sample_path: Path | str | None = None,
+    order_path: Path | str | None = None,
+) -> App:
+    """Construct console-mvc's App wired to JSON-backed, pinned-path
+    repositories (via the integration adapters) plus the order-creation
+    service and production scheduler.
+
+    `sample_path`/`order_path` default to the fixed repo-root-anchored
+    paths in `integration.paths`; they are exposed as parameters purely
+    so tests can point at a temp directory instead.
+    """
+    app = App(io=io, clock=clock)
+
+    dp_sample_repo = DpSampleRepository(path=sample_path if sample_path is not None else SAMPLES_PATH)
+    dp_order_repo = DpOrderRepository(path=order_path if order_path is not None else ORDERS_PATH)
+    sample_repo = SampleRepositoryAdapter(dp_sample_repo)
+    order_repo = OrderRepositoryAdapter(dp_order_repo)
+
+    app.sample_repo = sample_repo
+    app.order_repo = order_repo
+
+    app.sample_controller = SampleController(sample_repo)
+    real_order_controller = OrderController(order_repo, sample_repo, clock=clock)
+    app.approval_controller = ApprovalController(order_repo, sample_repo, app.production_queue)
+    app.monitor_controller = MonitorController(order_repo, sample_repo)
+    app.release_controller = ReleaseController(order_repo)
+    app.summary_controller = SummaryController(sample_repo, order_repo, app.production_queue)
+
+    order_service = OrderCreationService(real_order_controller, sample_repo)
+    app.order_controller = _OrderControllerFacade(order_service)
+
+    scheduler = ProductionScheduler(app.production_queue, order_repo, sample_repo, clock=clock)
+    _hook_scheduler_into_menus(app, scheduler)
+    app.production_scheduler = scheduler  # exposed for the startup poll in run.py
+
+    return app
+
+
+def _hook_scheduler_into_menus(app: App, scheduler: ProductionScheduler) -> None:
+    original_production_menu = app._production_menu
+
+    def production_menu_with_poll() -> None:
+        scheduler.check_and_complete()
+        return original_production_menu()
+
+    app._production_menu = production_menu_with_poll
+
+    original_monitor_menu = app._monitor_menu
+
+    def monitor_menu_with_poll() -> None:
+        scheduler.check_and_complete()
+        return original_monitor_menu()
+
+    app._monitor_menu = monitor_menu_with_poll

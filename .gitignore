@@ -21,3 +21,6 @@ env/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Runtime data (integration layer's pinned storage path, integration/paths.py)
+/data/
