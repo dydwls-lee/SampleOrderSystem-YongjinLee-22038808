@@ -184,7 +184,7 @@ Step 1에서 이미 저장 경로를 저장소 루트 기준 절대경로(`integ
 
 **scenario-tester 체크포인트**: "dummy-data-generator로 데이터 생성 → 메인 앱에서 조회 → data-monitor에서도 동일 데이터 확인" 시나리오.
 
-상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 예정)
+상태: ✅ 완료 (사람 확인 완료)
 
 ---
 
