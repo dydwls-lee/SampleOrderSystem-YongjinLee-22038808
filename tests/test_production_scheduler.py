@@ -158,6 +158,54 @@ def test_completing_multiple_finished_jobs_in_one_poll(clock):
     assert order_repo.get("ORD-20260715-0002").status == OrderStatus.CONFIRMED
 
 
+def test_long_idle_catches_up_multiple_backlogged_jobs_in_a_single_poll(clock):
+    """A single poll after a long idle period must complete every job that
+    would have finished by now, back-to-back, in one call — not just the
+    first one, with later jobs waiting for their own fresh total_time
+    starting from "now" (that would silently disagree with how a single
+    real production line processes a backlog).
+    """
+    sample_repo = InMemorySampleRepository()
+    order_repo = InMemoryOrderRepository()
+    queue = ProductionQueue()
+
+    sample_repo.add(Sample(id="S-001", name="웨이퍼", avg_production_time=1.0, yield_rate=1.0, stock=0))
+
+    for i in (1, 2, 3):
+        order = Order(
+            order_id=f"ORD-20260715-000{i}",
+            sample_id="S-001",
+            customer_name="고객사",
+            quantity=5,
+            created_at="2026-07-15T09:00:00",
+        )
+        order.transition_to(OrderStatus.PRODUCING)
+        order_repo.add(order)
+        job = ProductionJob.from_shortage(
+            order_id=f"ORD-20260715-000{i}",
+            sample_id="S-001",
+            shortage=5,
+            yield_rate=1.0,
+            avg_production_time=1.0,
+        )
+        queue.enqueue(job)  # total_time = 5 minutes each, 15 minutes total
+
+    scheduler = ProductionScheduler(queue, order_repo, sample_repo, clock=clock)
+
+    scheduler.check_and_complete()  # records start for job 1 only
+    clock.advance(minutes=30)  # long idle: far more than enough for all 3 jobs
+    completed = scheduler.check_and_complete()
+
+    assert [c["orderId"] for c in completed] == [
+        "ORD-20260715-0001",
+        "ORD-20260715-0002",
+        "ORD-20260715-0003",
+    ]
+    assert len(queue) == 0
+    for i in (1, 2, 3):
+        assert order_repo.get(f"ORD-20260715-000{i}").status == OrderStatus.CONFIRMED
+
+
 def test_no_current_job_is_a_no_op(clock):
     sample_repo = InMemorySampleRepository()
     order_repo = InMemoryOrderRepository()
