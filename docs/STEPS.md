@@ -158,6 +158,8 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 
 **추가 반영 사항 (이 스텝 확인 중 사람 파트너가 발견)**: 모니터링/시료/주문 조회 화면에서 한글과 영문이 섞인 컬럼(이름, 고객명)의 정렬이 행마다 어긋나는 것을 발견 — 원인은 `modules/console-mvc/view/formatters.py`가 f-string 패딩(`:<N`)을 문자 개수 기준으로 계산하는데, 한글은 터미널에서 실제로 2칸 폭을 차지해 한글 비중이 다른 행끼리 뒤따르는 컬럼이 어긋났던 것. `unicodedata.east_asian_width` 기반의 표시폭 계산 헬퍼(`_display_width`/`_pad`)를 추가해 `render_samples`/`render_orders`/`render_stock_status`에 적용(순수 View 포맷팅 수정이라 별도 DECISIONS.md 항목 없이 진행). 회귀 테스트 추가, console-mvc 90개 테스트 + 루트 66개 테스트 모두 통과. `console-mvc` `[ACTION] 36ff9c1`.
 
+**추가 반영 사항 2 (여유/부족/고갈 분류 기준 안내 추가)**: 재고 현황 화면이 여유/부족/고갈만 표시하고 분류 기준을 알려주지 않아 헷갈린다는 피드백. `render_stock_status` 출력 맨 위에 실제 분류 로직(`MonitorController._classify`)과 일치하는 기준 한 줄(여유=재고>=수요 / 부족=0<재고<수요 / 고갈=재고=0)을 추가. `console-mvc` `[ACTION] 9655bb8`.
+
 **개발 편의 도구**: `scripts/seed_dummy_data.py step2-6` 추가 — RESERVED/PRODUCING/CONFIRMED/REJECTED 각 1건(S-960, S-961 두 시료에 분산, 여유/고갈 상태 모두 재현) 실제 승인/거절 흐름으로 세팅.
 
 상태: ✅ 완료 (사람 확인 완료)
