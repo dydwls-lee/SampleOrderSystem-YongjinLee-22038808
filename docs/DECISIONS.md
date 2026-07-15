@@ -149,3 +149,11 @@
 - **결정**: 처음엔 (A)로 답변했으나, 사용자가 "console에서도 볼 수 있게" 재요청 → (B)로 변경. `console-mvc`에 7번째 메뉴 "주문 이력 조회"를 신규 추가한다. 기존 "모니터링" 메뉴의 REJECTED 제외 규칙은 상태별 집계에만 적용되고 그대로 유지, 새 메뉴는 개별 주문 열람 용도로 REJECTED를 포함한다.
 - **반영한 문서**: 루트 `docs/PRD.md`(§4에 항목7 추가), `modules/console-mvc/docs/PRD.md`(메인 루프 요구사항·Controller 책임표·완료기준에 반영).
 - **반영한 코드**: `modules/console-mvc`에 `HistoryController` 신규 추가 + `app/main.py`/`view/formatters.py` 메뉴 연결, 루트 `integration/app_wiring.py`에 실제 Repository로 wiring 예정 (TDD로 구현 진행 중).
+
+### [2026-07-15] 생산 진행 중 시간 비례 부분 산출량 반영
+
+- **배경**: Step 2-4 확인을 위해 사용자가 요청한 회귀 테스트("시료 - 수율 0.8, 재고 0 / 주문1(100개) 승인 → 부족분 100 → 실생산량 `ceil(100/0.8)=125`(사용자가 구두로 말한 157은 이 조건에서 나오는 값이 아니라 125로 정정) / 시간이 지나 30개 생산 / 주문2(10개) 승인 시 생산 없이 바로 CONFIRMED")를 작성하는 과정에서, 현재 `ProductionScheduler`는 job이 `total_time` 전액 경과해야만 한 번에 전량(`actual_quantity`) 완료 처리하고, 진행 중간에 비례해서 일부 수량만 재고에 반영하는 기능이 없다는 것이 확인됨. 이번엔 재고를 테스트에서 직접 주입해 시뮬레이션했으나, 사용자가 실제 기능으로 요청.
+- **선택지**: (A) 현행 유지(전량 완료 방식) (B) 경과 시간에 비례해 부분 수량을 재고에 실시간 반영하는 기능을 통합 계층(`ProductionScheduler`)에 추가
+- **결정**: B. `console-mvc`의 `ProductionJob`/`ProductionQueue`는 수정하지 않고(서브모듈 passive 원칙 유지), 통합 계층의 `ProductionScheduler`에 부분 진행률 계산·재고 반영 로직을 추가한다. 계산식: 경과분(`elapsed_minutes`) 기준 누적 완료 수량 = `floor(elapsed_minutes / total_time * actual_quantity)`(0~`actual_quantity` 범위로 클램프), 직전까지 반영한 누적 수량과의 차이(`delta`)만큼만 재고에 추가로 더한다. 최종 완료 시점에는 그동안 반영된 누적 수량을 제외한 나머지만 더하고, 기존과 동일하게 주문 수량만큼 차감한다(총 순증감은 기존과 동일하게 `actual_quantity - order.quantity`로 보존).
+- **반영한 문서**: 이 항목 자체(별도 PRD 문구 추가는 생략 — `integration/production_scheduler.py` 자체 docstring/코드 주석으로 계산식과 근거를 명시).
+- **반영한 코드**: `integration/production_scheduler.py`에 부분 진행률 반영 로직 추가 예정 (TDD로 구현 진행 중).
