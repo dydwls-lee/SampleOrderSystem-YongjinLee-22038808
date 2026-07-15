@@ -116,9 +116,17 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 
 **추가 반영 사항 (이 스텝 확인 중 사람 파트너가 요청해 추가)**: 회귀 테스트 작성 중 "생산 진행 중 일부 수량이 시간에 비례해 재고에 반영되는" 실제 기능이 없다는 것이 확인되어, 사람 파트너가 이를 신규 기능으로 요청. 결정 근거: [DECISIONS.md](DECISIONS.md) "생산 진행 중 시간 비례 부분 산출량 반영". `console-mvc`는 수정하지 않고 통합 계층(`ProductionScheduler`)에 `floor(elapsed/total_time*actual_quantity)` 기반 부분 진행률 반영 로직을 추가(완료 시점엔 이미 반영된 수량을 제외한 나머지만 더해 이중 반영 방지). TDD로 구현, 40개 테스트 통과(`[ACTION]` 커밋 `11fcbb7`). 사용자가 원래 요청한 시나리오(시료 수율 0.8/재고0, 주문1 100개 승인 → 실생산량 125(구두로 말한 157은 이 조건과 맞지 않아 정정) → 30분 경과 시 30개 실제 반영 → 주문2 10개는 생산 없이 바로 CONFIRMED → 이후 주문1 완료)를 실제 기능으로 검증하는 회귀 테스트로 갱신(`[ACTION]` 커밋 `8050fc9`).
 
-**추가 반영 사항 2 (생산라인 조회 화면 상세화, 사람 확인 대기)**: 사람 파트너가 생산 대기열 화면에 주문번호/주문량/재고/부족분/실생산량과 각 job의 예상완료시각을 함께 보여달라고 요청. 결정 근거: [DECISIONS.md](DECISIONS.md) "생산라인 조회 화면 상세화". `ProductionScheduler.estimated_completion_times()`로 FIFO 누적 예상완료시각을 계산하고, 신규 `integration/production_dashboard.py`가 큐+Order+Sample+스케줄러를 조합해 상세 행을 구성. `app_wiring.py`의 생산라인 메뉴를 상세 화면으로 완전 교체(console-mvc 무수정). "부족분"은 승인 시점 고정값이 아니라 현재 재고 기준 실시간 값으로 표시. TDD로 구현(스캐폴드 `[PLAN] 7938f80` → 구현 `[ACTION] d942eca`), 51개 테스트 통과. 사람 확인 필요.
+**추가 반영 사항 2 (생산라인 조회 화면 상세화)**: 사람 파트너가 생산 대기열 화면에 주문번호/주문량/재고/부족분/실생산량과 각 job의 예상완료시각을 함께 보여달라고 요청. 결정 근거: [DECISIONS.md](DECISIONS.md) "생산라인 조회 화면 상세화". `ProductionScheduler.estimated_completion_times()`로 FIFO 누적 예상완료시각을 계산하고, 신규 `integration/production_dashboard.py`가 큐+Order+Sample+스케줄러를 조합해 상세 행을 구성. `app_wiring.py`의 생산라인 메뉴를 상세 화면으로 완전 교체(console-mvc 무수정). "부족분"은 승인 시점 고정값이 아니라 현재 재고 기준 실시간 값으로 표시. TDD로 구현(스캐폴드 `[PLAN] 7938f80` → 구현 `[ACTION] d942eca`).
 
-상태: 🔄 진행 중 (원 스코프 + 추가기능1 "부분 산출량 반영"은 확인 완료, 추가기능2 "생산라인 조회 상세화"는 사람 확인 대기)
+**추가 반영 사항 3 (생산 큐/스케줄러 상태 영속화)**: `python run.py`로 확인 중 PRODUCING 주문이 재시작 후 생산라인 조회에 안 보이는 것을 발견 — 큐/타이밍 상태가 메모리에만 있어 재시작 시 사라지던 버그. 결정 근거: [DECISIONS.md](DECISIONS.md) "생산 큐/스케줄러 상태의 영속화 부재". 신규 `integration/production_queue_repository.py`(`data/production_queue.json`)로 큐+커서+부분진행수량 스냅샷 저장/복원, `ProductionScheduler.sync()`/`restore_state()` 추가, 승인 직후 동기화하는 `_ApprovalControllerFacade` 추가. `console-mvc`/`data-persistence` 무수정. 스캐폴드(`[PLAN] 8077cc2`) → 구현(`[ACTION] 31aeb36`).
+
+**추가 반영 사항 4 (총생산시간 → 남은시간)**: "1분 지나도 화면이 안 바뀐다"는 문의 — "총생산시간"은 원래 불변값이라 정상이었지만 실시간성이 안 느껴지는 UX 문제였음. "총생산시간" 삭제, 매 조회마다 실제로 줄어드는 "남은시간" 추가(예상완료시각은 고정 목표로 유지). 스캐폴드 생략, `[PLAN] 75097c0` → `[ACTION] 72b8d68`.
+
+**추가 반영 사항 5 (버그 수정: 실제 앱에서 패치 미반영)**: 사람 파트너가 `python run.py`로 실제 확인하다가 "여전히 총생산시간이 보인다"고 재현 — `App.__init__`이 `_main_actions` 딕셔너리에 `self._production_menu`/`self._monitor_menu`의 바인드된 메서드 참조를 그대로 저장해두는데, 통합 계층은 인스턴스 속성만 재할당해서 실제 메뉴 진입 경로(`App.run()` → `_main_actions`)는 계속 옛날 메서드를 쓰고 있었음. 기존 테스트는 `app._production_menu()`를 직접 호출해 검증해서 이 버그를 놓쳤음(`app.run()`을 구동하는 회귀 테스트 추가로 재발 방지). `[ACTION] e648c38`.
+
+**개발 편의 도구**: `scripts/seed_dummy_data.py` 신규 추가 — `python scripts/seed_dummy_data.py step2-4` 실행 시 `dummy-data-generator` 배경 데이터 + 실제 승인 흐름으로 만든 PRODUCING job(현재 1 + 대기 1)을 세팅. 프로덕션 코드 아님(`[ACTION] 38705d3`).
+
+상태: ✅ 완료 (사람 확인 완료 — 원 스코프 2항목 + 추가기능 5건 모두 포함, 66개 테스트 통과)
 
 ### Step 2-5 — 출고 처리 메뉴 통합
 
