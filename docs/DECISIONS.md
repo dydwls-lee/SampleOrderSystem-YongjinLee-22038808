@@ -12,7 +12,14 @@
 
 ## 대기 중 (Pending)
 
-_(현재 없음)_
+### [2026-07-15] console-mvc의 Sample id 형식(S-NNN) 미검증
+
+- **배경**: Step 2-1(시료 관리 메뉴 통합) `compliance-reviewer`가 발견. `docs/SCHEMA.md`는 시료 ID 형식을 `S-NNN`으로 규정하고, `data-persistence`의 `Sample.__post_init__`는 이 정규식(`^S-\d{3,}$`)을 실제로 검증한다. 반면 `console-mvc`의 `Sample.__post_init__`(model/sample.py)은 id가 비어있지 않은지만 검사하고 형식(prefix/자릿수)은 검증하지 않는다. 통합 계층이 새로 만든 문제가 아니라 두 서브모듈 간 기존 검증 수준 불일치.
+- **영향**: 현재는 `console-mvc`의 `OrderController`가 주문번호를 자동 생성하므로 실사용 흐름에서 잘못된 형식의 id가 들어갈 일은 거의 없지만, 사용자가 시료 등록 화면에서 임의의 id를 입력하면 `S-NNN` 형식이 아니어도 `console-mvc` 계층에서는 통과되고, 이후 `data-persistence`에 저장하려는 시점에 가서야(어댑터 경유) 거부될 것으로 예상됨(직접 확인은 안 함).
+- **선택지**:
+  - (A) 그대로 둔다 — `data-persistence`가 최종 저장 시점에 어차피 검증하므로 사용자에게는 (다소 늦은 시점이지만) 에러가 보인다.
+  - (B) `console-mvc`의 `Sample.__post_init__`에도 동일한 정규식 검증을 추가해 두 모듈의 검증 수준을 맞춘다 (서브모듈 코드 수정 필요).
+- **결정**: (대기 중)
 
 ---
 

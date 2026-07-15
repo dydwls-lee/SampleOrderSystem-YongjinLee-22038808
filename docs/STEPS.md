@@ -60,15 +60,15 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 **구현 목표**: 등록/조회/이름검색이 실제 `data-persistence` 저장소를 통해 동작하도록 조립.
 
 **확인 체크리스트**
-- [ ] 시료 등록 → 조회 시 방금 등록한 시료가 보이는지
-- [ ] 이름 검색이 부분 일치로 동작하는지
-- [ ] 등록한 시료가 JSON 파일에 실제로 기록되는지
+- [x] 시료 등록 → 조회 시 방금 등록한 시료가 보이는지 — scenario-tester가 실제 통합 코드 경로로 확인
+- [x] 이름 검색이 부분 일치로 동작하는지 — 확인 (일치/불일치 양쪽 케이스)
+- [x] 등록한 시료가 JSON 파일에 실제로 기록되는지 — 확인
 
-**compliance-reviewer 체크포인트**: 이 메뉴의 구현이 `docs/SCHEMA.md`의 Sample 필드 정의·검증 규칙과 `console-mvc`의 역할 분리 원칙(Controller는 콘솔 I/O 없음)을 지키는지.
+**compliance-reviewer 체크포인트**: ✅ PASS — JSON 저장 경로 정상, `Sample.__post_init__` 검증이 쓰기/읽기 양쪽에서 실행됨, View/Controller 역할 분리 유지, PRD 등록/조회/검색 3개 기능 모두 도달 가능. 경미한 이슈 1건 발견(`docs/DECISIONS.md` "console-mvc의 Sample id 형식(S-NNN) 미검증" 등록, 통합 계층이 만든 문제 아님, 결정 대기).
 
-**scenario-tester 체크포인트**: "시료 1개 등록 → 전체 조회 → 이름으로 검색 → 결과 확인"의 미니 시나리오가 에러 없이 끝나는지.
+**scenario-tester 체크포인트**: ✅ PASS — 실제 `build_app()` 경유로 등록→전체조회→이름검색(일치)→이름검색(불일치, 빈 결과 확인)→JSON 파일 직접 확인까지 전부 실행, 흔적 없이 정리됨.
 
-상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 예정)
+상태: ✅ 완료
 
 ### Step 2-2 — 시료 주문 메뉴 통합 (참조무결성 서비스 경유)
 
