@@ -12,56 +12,7 @@
 
 ## 대기 중 (Pending)
 
-### [2026-07-15] 4개 서브모듈을 하나의 실행 앱으로 묶는 방식
-
-- **배경**: 각 서브모듈은 독립된 git 저장소이자 독립된 Python 패키지(`console-mvc`의 `model`/`controller`/`view`, `data_persistence`, `data_monitor`, `dummy_data_generator`)다. `integration-builder`가 실제로 착수하기 전에 이들을 어떻게 하나의 실행 앱으로 묶을지 정해야 한다. 참고로 루트에 구현 이전부터 존재하던(누가 만들었는지 불명확한) `pyproject.toml`(`name = "sampleordersystem-yongjinlee-22038808"`, `dependencies = []`)이 하나 있다.
-- **선택지**:
-  - (A) 각 서브모듈을 로컬 editable 패키지로 설치(`pip install -e modules/xxx`)해서 root에서 import
-  - (B) 서브모듈 코드를 root repo 안으로 복사/vendor
-  - (C) `PYTHONPATH`에 각 모듈의 `src`/루트를 추가해서 참조만
-  - 부수 질문: 기존 루트 `pyproject.toml`을 (A) 방식의 시작점으로 채택할지, 출처를 먼저 확인할지
-- **결정**: (C) 형식으로 구현하되, 각 모듈에 Interface class 를 생성해서 메인 프로젝트는 해당 class 만 import 하여 사용하는 방식으로 구현
-
-### [2026-07-15] 생산완료(PRODUCING → CONFIRMED) 트리거 방식
-
-- **배경**: 담당 주체는 결정됨(메인 프로젝트/통합 계층, 위 "생산 완료 전이의 담당 모듈 미정" 항목 참조). 그러나 *어떻게* 트리거할지는 아직 정해지지 않았다.
-- **선택지**:
-  - (A) 콘솔에 "생산 완료 처리" 같은 새 메뉴/액션을 추가해 담당자가 수동으로 완료 처리
-  - (B) 생산 큐의 예상 완료 시간이 지나면 자동으로 전이 (시간 시뮬레이션 필요)
-  - (C) 그 외 방식
-- **결정**: B.
-
-### [2026-07-15] data-monitor에 재고 여유/부족/고갈 분류 추가 여부
-
-- **배경**: `data-monitor` 구현 후 `test-reviewer`가 발견 — 모듈 PRD는 "현재 재고"만 요구하고 여유/부족/고갈 분류(루트 PRD §3)는 요구하지 않아 구현되지 않음(결함 아님, 범위 내). 관리자 도구 편의상 이 분류를 `data-monitor`에도 추가할지는 별도 결정 사항.
-- **선택지**:
-  - (A) 현재처럼 재고 수량만 표시 (범위 유지)
-  - (B) `data-monitor`에도 여유/부족/고갈 분류를 추가 (PRD 확장 필요)
-- **결정**: B. 여유/부족/고갈은 default로 1000/300/0 으로 분류. 이 값은 console (command)를 통해 변경할 수 있도록 하기.
-
-### [2026-07-15] 참조무결성 검증 코드의 위치
-
-- **배경**: sampleId 참조무결성 검증 주체는 결정됨(메인 프로젝트/통합 계층). 그러나 실제로 어느 코드 계층에 넣을지는 미정.
-- **선택지**:
-  - (A) 통합 계층에 별도 "주문 생성 서비스" 계층을 새로 만들어 그 안에서 검증
-  - (B) `console-mvc`의 `order_controller`를 감싸는 통합용 wrapper를 만들어 그 안에서 검증
-- **결정**: A
-
-### [2026-07-15] data-persistence 저장 경로 고정 방식
-
-- **배경**: `integration-builder`가 절대/저장소-루트 기준 고정 경로로 pin하기로 결정됨. 구체적 방식은 미정.
-- **선택지**:
-  - (A) 코드에 절대/저장소-루트 상대경로 하드코딩
-  - (B) 환경변수나 설정 파일로 지정 가능하게 구성
-- **결정**: 현 repo 안 경로로 하드코딩
-
-### [2026-07-15] compliance-reviewer/scenario-tester 실행 시점
-
-- **배경**: `docs/HARNESS.md`는 "모든 모듈이 갖춰지지 않아도 부분 통합 가능 — main이 순서를 지정"이라고만 되어 있고 구체적 기준은 없다.
-- **선택지**:
-  - (A) 4개 모듈이 모두 통합된 뒤 한 번에 compliance-reviewer/scenario-tester 실행
-  - (B) `data-persistence`만 먼저 연결된 부분 통합 상태에서도 중간 점검(compliance-reviewer) 실행
-- **결정**: A
+_(현재 없음)_
 
 ---
 
@@ -106,3 +57,67 @@
 - **결정**: 무결성 검증 등 여러 모듈에 걸친 판단은 메인 프로젝트(통합 계층)에서 수행하는 것을 원칙으로 함. `console-mvc`, `data-persistence` 등 서브모듈은 passive하게 컨텐츠를 받아 동작을 수행하고 최소한의 error checking만 수행.
 - **반영한 문서**: 루트 `docs/SCHEMA.md`(§2 sampleId 행), 루트 `docs/PRD.md`(신규 §7 항목2), 루트 `docs/HARNESS.md`(integration-builder 책임 목록), `modules/console-mvc/docs/PRD.md`·`modules/data-persistence/docs/PRD.md`(각각 참조 무결성이 자기 책임이 아님을 명시).
 - **반영한 코드**: 없음 — 두 서브모듈 모두 이미 최소 형식 검증만 하고 있어 기존 구현이 결정과 일치. 실제 존재-여부 검증은 통합 계층 구현 시 추가.
+
+### [2026-07-15] 4개 서브모듈을 하나의 실행 앱으로 묶는 방식
+
+- **배경**: 각 서브모듈은 독립된 git 저장소이자 독립된 Python 패키지(`console-mvc`의 `model`/`controller`/`view`, `data_persistence`, `data_monitor`, `dummy_data_generator`)다. `integration-builder`가 실제로 착수하기 전에 이들을 어떻게 하나의 실행 앱으로 묶을지 정해야 한다. 참고로 루트에 구현 이전부터 존재하던(누가 만들었는지 불명확한) `pyproject.toml`(`name = "sampleordersystem-yongjinlee-22038808"`, `dependencies = []`)이 하나 있다.
+- **선택지**:
+  - (A) 각 서브모듈을 로컬 editable 패키지로 설치(`pip install -e modules/xxx`)해서 root에서 import
+  - (B) 서브모듈 코드를 root repo 안으로 복사/vendor
+  - (C) `PYTHONPATH`에 각 모듈의 `src`/루트를 추가해서 참조만
+  - 부수 질문: 기존 루트 `pyproject.toml`을 (A) 방식의 시작점으로 채택할지, 출처를 먼저 확인할지
+- **결정**: (C) 형식으로 구현하되, 각 모듈에 Interface class를 생성해서 메인 프로젝트는 해당 class만 import하여 사용하는 방식으로 구현. 두 모듈의 Interface 시그니처가 서로 다르면(예: `console-mvc`의 추상 Repository vs `data-persistence`의 구현체) 통합 계층에 어댑터를 둔다.
+- **반영한 문서**: 루트 `docs/PRD.md`(§7 항목4 신설), 루트 `docs/HARNESS.md`(integration-builder 섹션에 모듈 결합 방식 명시).
+- **반영한 코드**: `integration-builder` 구현 진행 중 — 루트 저장소에 통합 계층 패키지(경로 설정, Repository 어댑터, 주문 생성 서비스, 생산 완료 스케줄러)를 추가할 예정.
+
+### [2026-07-15] 생산완료(PRODUCING → CONFIRMED) 트리거 방식
+
+- **배경**: 담당 주체는 결정됨(메인 프로젝트/통합 계층, 위 "생산 완료 전이의 담당 모듈 미정" 항목 참조). 그러나 *어떻게* 트리거할지는 아직 정해지지 않았다.
+- **선택지**:
+  - (A) 콘솔에 "생산 완료 처리" 같은 새 메뉴/액션을 추가해 담당자가 수동으로 완료 처리
+  - (B) 생산 큐의 예상 완료 시간이 지나면 자동으로 전이 (시간 시뮬레이션 필요)
+  - (C) 그 외 방식
+- **결정**: B. (구현 방식: 생산 큐 current job의 시작 시각을 통합 계층이 기록, 상호작용 시점마다 경과 시간이 `total_time`을 넘었는지 폴링해 자동 완료 처리. 완료 시 `sample.stock += actual_quantity`, `sample.stock -= order.quantity`, 주문을 `CONFIRMED`로 전이.)
+- **반영한 문서**: 루트 `docs/PRD.md`(§7 항목1 구체화), 루트 `docs/HARNESS.md`(integration-builder 섹션).
+- **반영한 코드**: `integration-builder` 구현 진행 중 — 통합 계층에 생산 완료 스케줄러 추가 예정.
+
+### [2026-07-15] data-monitor에 재고 여유/부족/고갈 분류 추가 여부
+
+- **배경**: `data-monitor` 구현 후 `test-reviewer`가 발견 — 모듈 PRD는 "현재 재고"만 요구하고 여유/부족/고갈 분류(루트 PRD §3)는 요구하지 않아 구현되지 않음(결함 아님, 범위 내). 관리자 도구 편의상 이 분류를 `data-monitor`에도 추가할지는 별도 결정 사항.
+- **선택지**:
+  - (A) 현재처럼 재고 수량만 표시 (범위 유지)
+  - (B) `data-monitor`에도 여유/부족/고갈 분류를 추가 (PRD 확장 필요)
+- **결정**: B. 여유/부족/고갈은 default로 1000/300/0으로 분류. 이 값은 console(command)를 통해 변경할 수 있도록 하기.
+- **구현 해석(가정, 확인 필요)**: `console-mvc`의 수요 대비 상대 분류와 달리, 이 도구는 절대 재고 수량 기준 2단계 임계값으로 판정: `plenty_threshold`(기본 1000) 이상 → 여유, `shortage_threshold`(기본 300) 이상 `plenty_threshold` 미만 → 부족, `shortage_threshold` 미만(0 포함) → 고갈. 경계값 처리(이상/초과)가 의도와 다르면 알려주시면 수정하겠다.
+- **반영한 문서**: `modules/data-monitor/docs/PRD.md`(기능 요구사항 항목2, 완료 기준에 추가).
+- **반영한 코드**: `data-monitor` implementer 구현 진행 중.
+
+### [2026-07-15] 참조무결성 검증 코드의 위치
+
+- **배경**: sampleId 참조무결성 검증 주체는 결정됨(메인 프로젝트/통합 계층). 그러나 실제로 어느 코드 계층에 넣을지는 미정.
+- **선택지**:
+  - (A) 통합 계층에 별도 "주문 생성 서비스" 계층을 새로 만들어 그 안에서 검증
+  - (B) `console-mvc`의 `order_controller`를 감싸는 통합용 wrapper를 만들어 그 안에서 검증
+- **결정**: A
+- **반영한 문서**: 루트 `docs/PRD.md`(§7 항목2 구체화), 루트 `docs/HARNESS.md`(integration-builder 섹션).
+- **반영한 코드**: `integration-builder` 구현 진행 중 — 통합 계층에 주문 생성 서비스 추가 예정.
+
+### [2026-07-15] data-persistence 저장 경로 고정 방식
+
+- **배경**: `integration-builder`가 절대/저장소-루트 기준 고정 경로로 pin하기로 결정됨. 구체적 방식은 미정.
+- **선택지**:
+  - (A) 코드에 절대/저장소-루트 상대경로 하드코딩
+  - (B) 환경변수나 설정 파일로 지정 가능하게 구성
+- **결정**: 현 repo 안 경로로 하드코딩(A)
+- **반영한 문서**: 루트 `docs/PRD.md`(§7 항목3 구체화), 루트 `docs/HARNESS.md`(integration-builder 섹션).
+- **반영한 코드**: `integration-builder` 구현 진행 중 — 통합 계층에 저장소 루트 기준 고정 경로 설정 모듈 추가 예정.
+
+### [2026-07-15] compliance-reviewer/scenario-tester 실행 시점
+
+- **배경**: `docs/HARNESS.md`는 "모든 모듈이 갖춰지지 않아도 부분 통합 가능 — main이 순서를 지정"이라고만 되어 있고 구체적 기준은 없다.
+- **선택지**:
+  - (A) 4개 모듈이 모두 통합된 뒤 한 번에 compliance-reviewer/scenario-tester 실행
+  - (B) `data-persistence`만 먼저 연결된 부분 통합 상태에서도 중간 점검(compliance-reviewer) 실행
+- **결정**: A
+- **반영한 문서**: 루트 `docs/HARNESS.md`(compliance-reviewer 섹션에 실행 시점 명시).
+- **반영한 코드**: 없음 — 프로세스/순서에 대한 결정이며 코드 변경 대상 아님.

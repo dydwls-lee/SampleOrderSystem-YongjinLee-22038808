@@ -95,9 +95,10 @@ Sample/Order 엔티티의 필드 정의, 타입, 검증 규칙, JSON 저장 포�
 
 서브모듈 4개는 원칙적으로 **passive**하게 동작한다 — 각자 자신의 PRD 범위 안에서 최소한의 형식/타입 검증만 수행하고, 여러 모듈에 걸친 조율이 필요한 판단은 서브모듈이 스스로 내리지 않는다. 아래 항목은 서브모듈이 아니라 이 루트 저장소(통합 계층, 실질적으로 `integration-builder`가 구현)가 담당한다. 결정 근거: [DECISIONS.md](DECISIONS.md).
 
-1. **생산 완료 처리 (`PRODUCING` → `CONFIRMED`)**: `console-mvc`의 도메인 모델은 이 전이를 지원하지만(예: `Order.transition_to`), 이를 실제로 트리거하는 메뉴/액션은 어떤 서브모듈에도 없다. 이 전이를 언제·어떻게 발생시킬지는 통합 계층이 결정하고 구현한다.
-2. **Order.sampleId 참조 무결성 최종 검증**: `docs/SCHEMA.md` §2가 요구하는 "참조 무결성"의 실제 검증(주문 생성 시 sampleId가 존재하는 Sample을 가리키는지 거부/허용 판단)은 `data-persistence`나 `console-mvc` 개별 모듈이 아니라 통합 계층이 수행한다. 서브모듈은 그 외의 최소한의 자체 형식 검증(예: 값이 비어있지 않은지)만 유지한다.
-3. **data-persistence 저장 경로 고정**: `data-persistence`의 `SampleRepository`/`OrderRepository` 기본 경로(`data/samples.json`, `data/orders.json`)는 현재 작업 디렉토리(CWD) 상대경로다. 여러 모듈이 서로 다른 CWD에서 실행되며 데이터가 갈라지는 것을 막기 위해, 통합 계층이 절대경로 또는 저장소 루트 기준 고정 경로로 각 Repository를 명시적으로 wiring한다.
+1. **생산 완료 처리 (`PRODUCING` → `CONFIRMED`)**: `console-mvc`의 도메인 모델은 이 전이를 지원하지만(예: `Order.transition_to`), 이를 실제로 트리거하는 메뉴/액션은 어떤 서브모듈에도 없다. **결정: 자동 전이.** 통합 계층이 생산 큐의 현재(front) 작업에 대해 생산 시작 시각을 기록해두고, 사용자가 앱과 상호작용할 때마다(메인 메뉴 진입, 생산라인 조회 등) 경과 시간이 `ProductionJob.total_time`(분) 이상이면 자동으로 완료 처리한다 — 완료 시 `sample.stock`에 `actual_quantity`를 더하고 해당 주문의 `quantity`만큼 다시 차감한 뒤(초과 생산분은 재고로 남음) 주문을 `CONFIRMED`로 전이한다. 서브모듈에는 백그라운드 프로세스/스레드가 없으므로 "자동"은 상호작용 시점 기준 폴링으로 구현한다.
+2. **Order.sampleId 참조 무결성 최종 검증**: `docs/SCHEMA.md` §2가 요구하는 "참조 무결성"의 실제 검증(주문 생성 시 sampleId가 존재하는 Sample을 가리키는지 거부/허용 판단)은 `data-persistence`나 `console-mvc` 개별 모듈이 아니라 통합 계층이 수행한다. 서브모듈은 그 외의 최소한의 자체 형식 검증(예: 값이 비어있지 않은지)만 유지한다. **결정: 구현 위치.** 통합 계층에 별도의 "주문 생성 서비스" 계층을 새로 만들어 그 안에서 검증한다(`console-mvc`의 Controller를 감싸는 wrapper 방식이 아님).
+3. **data-persistence 저장 경로 고정**: `data-persistence`의 `SampleRepository`/`OrderRepository` 기본 경로(`data/samples.json`, `data/orders.json`)는 현재 작업 디렉토리(CWD) 상대경로다. 여러 모듈이 서로 다른 CWD에서 실행되며 데이터가 갈라지는 것을 막기 위해, 통합 계층이 절대경로 또는 저장소 루트 기준 고정 경로로 각 Repository를 명시적으로 wiring한다. **결정: 이 저장소(루트) 내부의 고정 경로로 하드코딩** (환경변수/설정파일 방식 아님) — 예: 루트 저장소의 `data/` 디렉토리를 저장소 위치 기준 절대경로로 계산.
+4. **모듈 결합 방식**: 4개 서브모듈은 각각 독립 git 저장소이자 독립 Python 패키지다. **결정**: `PYTHONPATH` 방식으로 각 모듈의 소스 루트를 참조(패키지 설치/코드 복사 없음)하되, 통합 계층은 각 모듈이 이미 공개한 Interface에 해당하는 클래스만 사용한다 — `data-persistence`는 `SampleRepository`/`OrderRepository`, `console-mvc`는 `model.repository.SampleRepository`/`OrderRepository`(추상 인터페이스)와 Controller들. `console-mvc`의 인터페이스와 `data-persistence`의 실제 구현은 메서드 시그니처가 다르므로(예: `add` vs `save`, enum 상태 vs 문자열 상태), 통합 계층에 어댑터 클래스를 두어 연결한다(서브모듈 코드 수정 없음).
 
 ## 8. Harness (에이전틱 개발 오케스트레이션)
 

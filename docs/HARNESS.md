@@ -54,17 +54,19 @@
 
 ### 2.5 `integration-builder` (공통)
 
-- "통합 준비 완료" 상태인 서브모듈들을 루트 시스템(`SampleOrderSystem`)에 실제로 결합한다: 모듈 간 의존성 연결(예: `console-mvc`의 Controller가 `data-persistence`의 Repository를 사용하도록 배선), 실행 진입점 구성.
+- "통합 준비 완료" 상태인 서브모듈들을 루트 시스템(`SampleOrderSystem`)에 실제로 결합한다.
+- **모듈 결합 방식(결정 완료)**: 서브모듈 코드를 설치/복사하지 않고 `PYTHONPATH`에 각 모듈의 소스 루트를 추가해 참조한다. 통합 계층은 각 모듈이 공개한 Interface(= `data-persistence`의 `SampleRepository`/`OrderRepository`, `console-mvc`의 `model.repository.SampleRepository`/`OrderRepository` 추상 클래스와 Controller들)만 사용하고 내부 구현에 의존하지 않는다. 두 모듈의 인터페이스 시그니처가 다르므로(예: `add` vs `save`, enum 상태 vs 문자열 상태) 통합 계층에 어댑터 클래스를 둔다 — 서브모듈 코드는 수정하지 않는다.
 - 모든 모듈이 갖춰지지 않아도 부분 통합(예: `data-persistence`만 먼저 연결)을 진행할 수 있다 — `main`이 순서를 지정한다.
 - 통합 과정에서 발생하는 코드 변경은 루트 저장소에 `[ACTION]`으로 커밋한다.
 - 통합 중 인터페이스 불일치(예: Repository 메서드 시그니처 불일치)를 발견하면 관련 모듈의 `implementer`에게 수정을 요청한다.
 - **[PRD.md §7](PRD.md) "메인 프로젝트 전용 책임" 3가지를 이 단계에서 구현한다** (서브모듈에 위임하지 않음, 결정 근거: [DECISIONS.md](DECISIONS.md)):
-  1. `PRODUCING → CONFIRMED`("생산 완료") 전이를 트리거하는 로직/액션.
-  2. `Order.sampleId` 참조 무결성 최종 검증 (주문 생성 시 존재하지 않는 sampleId 거부).
-  3. `data-persistence`의 Repository 저장 경로를 절대경로/저장소 루트 기준 고정 경로로 명시적 wiring.
+  1. `PRODUCING → CONFIRMED`("생산 완료") 자동 전이 — 생산 큐 current job의 시작 시각을 통합 계층이 기록하고, 상호작용 시점마다 경과 시간이 `total_time`을 넘었는지 폴링해 완료 처리(재고 가감 포함).
+  2. `Order.sampleId` 참조 무결성 최종 검증 — 통합 계층에 신규 "주문 생성 서비스" 계층을 두어 검증(Controller wrapper 방식 아님).
+  3. `data-persistence`의 Repository 저장 경로를 이 저장소(루트) 내부 고정 경로로 하드코딩(환경변수/설정파일 방식 아님).
 
 ### 2.6 `compliance-reviewer` (공통)
 
+- **실행 시점(결정 완료)**: 4개 서브모듈이 모두 통합 완료된 뒤 한 번에 실행한다. `data-persistence`만 먼저 연결된 부분 통합 상태 등 중간 단계에서는 실행하지 않는다.
 - `integration-builder`의 결과물을 대상으로, 서브모듈 구현이 전체 흐름(주문 상태 전이, 생산 계산, 재고 상태 분류 등 [PRD.md](PRD.md) 도메인 규칙)에 맞게 반영되었는지 방향성을 검증한다.
 - 서브모듈 간 계약(공유 스키마, Repository 인터페이스, MVC 역할 분리)이 실제 구현에서 지켜지고 있는지 확인한다.
 - 개별 모듈의 단위 동작이 아니라 "이 모듈의 구현이 전체 시스템의 의도에 부합하는가"를 판단한다 — 세부 버그 검출은 `test-reviewer`의 몫이다.
