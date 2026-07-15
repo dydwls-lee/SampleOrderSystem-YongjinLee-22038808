@@ -62,6 +62,7 @@ from view.console_io import ConsoleIO  # noqa: E402
 from integration.adapters import OrderRepositoryAdapter, SampleRepositoryAdapter  # noqa: E402
 from integration.order_service import OrderCreationService  # noqa: E402
 from integration.paths import ORDERS_PATH, SAMPLES_PATH  # noqa: E402
+from integration.production_dashboard import build_rows, render_rows  # noqa: E402
 from integration.production_scheduler import ProductionScheduler  # noqa: E402
 
 
@@ -115,20 +116,38 @@ def build_app(
     app.order_controller = _OrderControllerFacade(order_service)
 
     scheduler = ProductionScheduler(app.production_queue, order_repo, sample_repo, clock=clock)
-    _hook_scheduler_into_menus(app, scheduler)
+    _hook_scheduler_into_menus(app, scheduler, order_repo, sample_repo)
     app.production_scheduler = scheduler  # exposed for the startup poll in run.py
 
     return app
 
 
-def _hook_scheduler_into_menus(app: App, scheduler: ProductionScheduler) -> None:
-    original_production_menu = app._production_menu
+def _hook_scheduler_into_menus(
+    app: App,
+    scheduler: ProductionScheduler,
+    order_repo: OrderRepositoryAdapter,
+    sample_repo: SampleRepositoryAdapter,
+) -> None:
+    # Decision (docs/DECISIONS.md, "생산라인 조회 화면 상세화"): the production
+    # menu is fully replaced (not just poll-then-delegate) with a detailed
+    # dashboard, since the enrichment (order quantity, live stock, shortage,
+    # estimated completion) needs data console-mvc's own menu doesn't have
+    # access to. The menu shape (prompt text, "0.뒤로가기") intentionally
+    # mirrors console-mvc's original for a consistent UX.
+    def production_menu_with_dashboard() -> None:
+        while True:
+            scheduler.check_and_complete()
+            app.io.show("[생산라인 조회] 1.현황 조회(상세) 0.뒤로가기")
+            choice = app.io.prompt("선택: ")
+            if choice == "0":
+                return
+            if choice == "1":
+                rows = build_rows(app.production_queue, order_repo, sample_repo, scheduler)
+                app.io.show(render_rows(rows))
+            else:
+                app.io.show_error("올바른 메뉴 번호를 입력하세요.")
 
-    def production_menu_with_poll() -> None:
-        scheduler.check_and_complete()
-        return original_production_menu()
-
-    app._production_menu = production_menu_with_poll
+    app._production_menu = production_menu_with_dashboard
 
     original_monitor_menu = app._monitor_menu
 

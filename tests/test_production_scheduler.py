@@ -308,3 +308,71 @@ def test_no_current_job_is_a_no_op(clock):
     scheduler = ProductionScheduler(queue, order_repo, sample_repo, clock=clock)
 
     assert scheduler.check_and_complete() == []
+
+
+def test_estimated_completion_times_empty_queue_returns_empty_dict(wiring, clock):
+    scheduler, queue, order_repo, sample_repo, job = wiring
+    queue.complete_current()  # empty it out (bypassing the scheduler for setup)
+
+    assert scheduler.estimated_completion_times() == {}
+
+
+def test_estimated_completion_times_before_any_poll_assumes_starting_now(wiring, clock):
+    """If check_and_complete() was never called, there's no cursor yet, so
+    the estimate assumes the job starts right now (full total_time remains).
+    """
+    scheduler, queue, order_repo, sample_repo, job = wiring
+
+    times = scheduler.estimated_completion_times()
+
+    assert times == {"ORD-20260715-0001": clock() + timedelta(minutes=job.total_time)}
+
+
+def test_estimated_completion_times_reflects_elapsed_time_for_current_job(wiring, clock):
+    scheduler, queue, order_repo, sample_repo, job = wiring
+
+    scheduler.check_and_complete()  # records start (t=0)
+    clock.advance(minutes=15)  # 15 of 40 minutes elapsed, 25 remain
+
+    times = scheduler.estimated_completion_times()
+
+    assert times == {"ORD-20260715-0001": clock() + timedelta(minutes=25)}
+
+
+def test_estimated_completion_times_accumulates_for_pending_jobs_fifo(clock):
+    sample_repo = InMemorySampleRepository()
+    order_repo = InMemoryOrderRepository()
+    queue = ProductionQueue()
+
+    sample_repo.add(Sample(id="S-001", name="웨이퍼", avg_production_time=1.0, yield_rate=1.0, stock=0))
+    for i in (1, 2):
+        order = Order(
+            order_id=f"ORD-20260715-000{i}",
+            sample_id="S-001",
+            customer_name="고객사",
+            quantity=5,
+            created_at="2026-07-15T09:00:00",
+        )
+        order.transition_to(OrderStatus.PRODUCING)
+        order_repo.add(order)
+        job = ProductionJob.from_shortage(
+            order_id=f"ORD-20260715-000{i}",
+            sample_id="S-001",
+            shortage=5,
+            yield_rate=1.0,
+            avg_production_time=1.0,
+        )
+        queue.enqueue(job)  # total_time = 5 minutes each
+
+    scheduler = ProductionScheduler(queue, order_repo, sample_repo, clock=clock)
+    scheduler.check_and_complete()  # records start for job 1 (t=0), 5 min remain
+    clock.advance(minutes=2)  # 2 of 5 minutes elapsed for job 1, 3 remain
+
+    times = scheduler.estimated_completion_times()
+
+    job1_completion = clock() + timedelta(minutes=3)
+    job2_completion = job1_completion + timedelta(minutes=5)  # starts right after job 1 finishes
+    assert times == {
+        "ORD-20260715-0001": job1_completion,
+        "ORD-20260715-0002": job2_completion,
+    }

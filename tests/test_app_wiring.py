@@ -139,6 +139,33 @@ def test_entering_production_menu_polls_scheduler_and_completes_finished_job(pat
     assert updated_order.status == OrderStatus.CONFIRMED
 
 
+def test_production_menu_detail_view_shows_order_quantity_stock_shortage_and_completion(paths):
+    sample_path, order_path = paths
+    clock = FakeClock(datetime(2026, 7, 15, 9, 0, 0))
+    io = ScriptedConsoleIO(["1", "0", "0"])  # view detail, back out, back out
+    app = build_app(io=io, clock=clock, sample_path=sample_path, order_path=order_path)
+
+    app.sample_controller.register("S-001", "웨이퍼", 2.0, 0.5)
+    order = app.order_controller.place_order("S-001", "고객사", 10)
+    approval_result = app.approval_controller.approve(order["orderId"])
+    assert approval_result["status"] == OrderStatus.PRODUCING.value
+    # shortage=10, yield=0.5 -> actual_quantity=20, total_time=2.0*20=40
+
+    app._production_menu()  # choice "1" renders the detail view
+
+    shown = "\n".join(io.shown)
+    assert order["orderId"] in shown
+    assert "S-001" in shown
+    assert "10" in shown  # 주문량
+    assert "0" in shown  # 재고 (stock=0)
+    assert "20" in shown  # 실생산량
+    assert "40.0" in shown or "40" in shown  # 총생산시간
+    # estimated completion is total_time minutes from clock() since this is
+    # the first poll (no cursor yet) -> assumes starting now
+    expected_completion = clock() + timedelta(minutes=40.0)
+    assert expected_completion.strftime("%Y-%m-%d %H:%M") in shown
+
+
 def test_later_order_skips_production_if_stock_replenished_by_real_partial_progress(paths):
     """Regression scenario requested by the human partner:
 

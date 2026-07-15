@@ -109,16 +109,35 @@ class ProductionScheduler:
         return completed
 
     def estimated_completion_times(self) -> dict[str, datetime]:
-        """Scaffold (docs/DECISIONS.md, "생산라인 조회 화면 상세화") — not
-        yet implemented.
+        """Estimated wall-clock completion time for every job currently in
+        the queue (current + pending), assuming FIFO back-to-back
+        processing with no further gaps. Read-only — does not mutate the
+        cursor or any stock/order state.
 
-        Will return the estimated wall-clock completion time for every
-        job currently in the queue (current + pending), keyed by
-        order_id, assuming FIFO back-to-back processing with no further
-        gaps. Read-only — must not mutate the cursor or any stock/order
-        state.
+        If the current job has never been polled yet (no cursor), the
+        estimate assumes it starts right now (its full `total_time`
+        remains). Otherwise the remaining time is `total_time - elapsed`
+        based on the existing cursor. Each pending job's estimate is the
+        previous job's completion time plus its own `total_time`.
         """
-        raise NotImplementedError
+        current = self._queue.current()
+        if current is None:
+            return {}
+
+        if self._cursor is None:
+            remaining = current.total_time
+        else:
+            elapsed_minutes = (self._clock() - self._cursor).total_seconds() / 60
+            remaining = max(current.total_time - elapsed_minutes, 0)
+
+        completion = self._clock() + timedelta(minutes=remaining)
+        times = {current.order_id: completion}
+
+        for job in self._queue.pending():
+            completion = completion + timedelta(minutes=job.total_time)
+            times[job.order_id] = completion
+
+        return times
 
     def _credit_partial_progress(self, job: ProductionJob, elapsed_minutes: float) -> None:
         progressed_units = int(elapsed_minutes / job.total_time * job.actual_quantity)
