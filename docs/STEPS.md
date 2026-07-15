@@ -114,7 +114,7 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 
 **scenario-tester 체크포인트**: "생산 큐에 job 등록 → 생산라인 조회 → 시간 경과 시뮬레이션 → 자동 CONFIRMED 확인" 시나리오.
 
-상태: ⬜ 대기
+상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 예정)
 
 ### Step 2-5 — 출고 처리 메뉴 통합
 
