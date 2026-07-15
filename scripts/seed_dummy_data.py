@@ -70,8 +70,38 @@ def seed_step2_4() -> None:
     print(f"\nStep 2-4 시드 완료: 큐 길이 {len(app.production_queue)} (현재 1 + 대기 1)")
 
 
+def seed_step2_5() -> None:
+    """Step 2-5 (출고 처리): a random baseline plus a real CONFIRMED order
+    ready for release, and a still-RESERVED order that must NOT show up
+    in the "CONFIRMED 목록" — driven through the actual approve() flow
+    (not raw JSON), so the underlying order/sample state is genuine.
+    """
+    _reset_data_dir()
+    _run_dummy_generator(samples=5, orders=8)
+
+    app = build_app()
+
+    # Registration always starts stock at 0 (no stock field on the 등록
+    # screen); bump it directly here to simulate pre-existing inventory,
+    # same convention already used elsewhere in this project's tests.
+    app.sample_controller.register("S-950", "출고 대기 시료", 1.0, 0.9)
+    sample = app.sample_repo.get("S-950")
+    sample.stock = 50
+    app.sample_repo.update(sample)
+
+    order_ready = app.order_controller.place_order("S-950", "출고데모고객", 10)
+    result_ready = app.approval_controller.approve(order_ready["orderId"])
+    print(f"CONFIRMED 준비(출고 가능): {order_ready['orderId']} -> {result_ready['status']}")
+
+    order_not_ready = app.order_controller.place_order("S-950", "출고데모고객2", 5)
+    print(f"RESERVED 유지(출고 목록에 안 보여야 함): {order_not_ready['orderId']} -> {order_not_ready['status']}")
+
+    print(f"\nStep 2-5 시드 완료: CONFIRMED 1건({order_ready['orderId']}), RESERVED 1건({order_not_ready['orderId']})")
+
+
 SEEDS = {
     "step2-4": seed_step2_4,
+    "step2-5": seed_step2_5,
 }
 
 
