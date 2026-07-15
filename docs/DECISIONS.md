@@ -139,3 +139,13 @@
 - **결정**: A. Step 2를 시료관리/시료주문/승인거절/생산라인+자동전이/출고/모니터링/데이터영속성·외부도구연동 7개 서브스텝으로 나누고, 서브스텝마다 축소된 범위의 compliance-reviewer + scenario-tester를 반복 실행한다. Step 2 전체가 끝난 뒤에는 별도로 Step 3(전체 통합 E2E 시나리오)에서 한 번 더 종합 검증한다.
 - **반영한 문서**: 루트 `docs/STEPS.md`(Step 2를 2-1~2-7로 분해, 각 서브스텝에 compliance-reviewer/scenario-tester 체크포인트 추가, 기존 Step 3/4를 새 Step 3 "전체 통합 E2E 시나리오"로 통합).
 - **반영한 코드**: 없음 — 프로세스 결정.
+
+### [2026-07-15] REJECTED 주문을 콘솔에서 직접 조회하는 방법
+
+- **배경**: Step 2-3 확인 중 사용자가 REJECTED 처리한 주문을 콘솔 앱에서 확인할 방법이 없다는 것을 발견 (루트 PRD §4 항목4 "모니터링" 메뉴는 의도적으로 REJECTED를 집계에서 제외하도록 결정되어 있었고, 개별 주문 목록을 열람하는 메뉴 자체가 없었음).
+- **선택지**:
+  - (A) 이미 존재하는 `data-monitor` 독립 도구를 안내 (같은 `data/` 디렉토리를 읽기 전용으로 보면서 REJECTED 포함 전체 이력 제공)
+  - (B) 통합 콘솔 앱(`console-mvc`) 자체에 "주문 이력 조회" 메뉴를 새로 추가 (REJECTED 포함 전체 주문 목록 + 상태별 필터)
+- **결정**: 처음엔 (A)로 답변했으나, 사용자가 "console에서도 볼 수 있게" 재요청 → (B)로 변경. `console-mvc`에 7번째 메뉴 "주문 이력 조회"를 신규 추가한다. 기존 "모니터링" 메뉴의 REJECTED 제외 규칙은 상태별 집계에만 적용되고 그대로 유지, 새 메뉴는 개별 주문 열람 용도로 REJECTED를 포함한다.
+- **반영한 문서**: 루트 `docs/PRD.md`(§4에 항목7 추가), `modules/console-mvc/docs/PRD.md`(메인 루프 요구사항·Controller 책임표·완료기준에 반영).
+- **반영한 코드**: `modules/console-mvc`에 `HistoryController` 신규 추가 + `app/main.py`/`view/formatters.py` 메뉴 연결, 루트 `integration/app_wiring.py`에 실제 Repository로 wiring 예정 (TDD로 구현 진행 중).
