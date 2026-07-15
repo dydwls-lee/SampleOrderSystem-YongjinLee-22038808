@@ -112,6 +112,38 @@ def test_history_controller_reads_through_json_backed_adapter_including_rejected
     assert history[0]["status"] == "REJECTED"
 
 
+def test_main_menu_dispatch_uses_the_patched_production_and_monitor_menus(paths):
+    """Regression test for a real bug found via manual QA: `App.__init__`
+    builds `self._main_actions = {"5": self._production_menu, ...}`,
+    capturing the BOUND METHOD REFERENCE at that point in time. Later
+    reassigning the instance attribute `app._production_menu = ...` (as
+    `_hook_scheduler_into_menus` does) does NOT retroactively update
+    `_main_actions["5"]`, which still holds the OLD reference — so the
+    real menu dispatch path (`App.run()`, which looks up actions via
+    `_main_actions`) silently kept running console-mvc's original
+    menu/formatters, showing "총생산시간" instead of "남은시간", even
+    though calling `app._production_menu()` directly (as other tests in
+    this file do) picked up the patched version and looked correct.
+
+    This test drives the REAL entry point (`app.run()`), not a direct
+    method call, to make sure this class of bug can't silently reappear.
+    """
+    sample_path, order_path, production_queue_path = paths
+    io = ScriptedConsoleIO(["5", "1", "0", "0"])  # main menu -> production menu -> detail -> back -> back
+    app = build_app(io=io, sample_path=sample_path, order_path=order_path, production_queue_path=production_queue_path)
+
+    app.sample_controller.register("S-001", "웨이퍼", 1.0, 0.9)
+    order = app.order_controller.place_order("S-001", "고객사", 5)
+    app.approval_controller.approve(order["orderId"])
+
+    app.run()  # the actual public entry point, not app._production_menu() directly
+
+    shown = "\n".join(io.shown)
+    assert "(상세)" in shown  # the patched menu's prompt text
+    assert "남은시간" in shown
+    assert "총생산시간" not in shown
+
+
 def test_entering_production_menu_polls_scheduler_and_completes_finished_job(paths):
     sample_path, order_path, production_queue_path = paths
     clock = FakeClock(datetime(2026, 7, 15, 9, 0, 0))

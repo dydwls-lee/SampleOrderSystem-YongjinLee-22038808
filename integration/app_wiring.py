@@ -195,12 +195,25 @@ def _hook_scheduler_into_menus(
             else:
                 app.io.show_error("올바른 메뉴 번호를 입력하세요.")
 
-    app._production_menu = production_menu_with_dashboard
-
     original_monitor_menu = app._monitor_menu
 
     def monitor_menu_with_poll() -> None:
         scheduler.check_and_complete()
         return original_monitor_menu()
 
+    # BUG FIX (found via manual QA, see test_app_wiring.py's
+    # test_main_menu_dispatch_uses_the_patched_production_and_monitor_menus):
+    # `App.__init__` builds `self._main_actions = {"5": self._production_menu,
+    # "4": self._monitor_menu, ...}`, capturing the BOUND METHOD REFERENCE at
+    # that point. Merely reassigning the instance attributes below
+    # (`app._production_menu = ...`) does NOT retroactively update
+    # `_main_actions`, which still holds the old references — so the real
+    # menu dispatch path (`App.run()`, which looks up actions via
+    # `_main_actions`) would silently keep running console-mvc's original
+    # menus. Both the instance attribute AND the `_main_actions` entry must
+    # be updated for the patch to actually take effect through `app.run()`.
+    app._production_menu = production_menu_with_dashboard
+    app._main_actions["5"] = production_menu_with_dashboard
+
     app._monitor_menu = monitor_menu_with_poll
+    app._main_actions["4"] = monitor_menu_with_poll
