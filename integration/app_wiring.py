@@ -100,6 +100,10 @@ class _ApprovalControllerFacade:
     def list_reserved(self) -> list[dict]:
         return self._approval.list_reserved()
 
+    def preview_approval(self, order_id: str) -> dict:
+        # Read-only: no state changes to sync, unlike approve()/reject().
+        return self._approval.preview_approval(order_id)
+
     def approve(self, order_id: str) -> dict:
         result = self._approval.approve(order_id)
         self._scheduler.sync()

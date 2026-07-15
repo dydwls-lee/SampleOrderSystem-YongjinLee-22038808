@@ -112,6 +112,34 @@ def test_history_controller_reads_through_json_backed_adapter_including_rejected
     assert history[0]["status"] == "REJECTED"
 
 
+def test_approval_menu_shortage_confirmation_routes_through_the_wired_facade(paths):
+    """Regression test for the console-mvc "재고 부족 부족분/실생산량 안내 +
+    재확인" feature (docs/DECISIONS.md): drives the REAL `app.run()`
+    dispatch path (main menu "3" -> approve "2") through the wired
+    `_ApprovalControllerFacade`, confirming `preview_approval()` is
+    reachable end-to-end and the Y/N confirmation still results in the
+    same PRODUCING transition + queue enqueue as approve() alone.
+    """
+    sample_path, order_path, production_queue_path = paths
+    clock = FakeClock(datetime(2026, 4, 16, 9, 0, 0))
+    io = ScriptedConsoleIO(
+        ["1", "1", "S-001", "웨이퍼", "1.0", "0.9", "0",  # 시료 등록
+         "2", "1", "S-001", "고객사", "10", "0",  # 주문 접수 (재고 0 -> 전량 부족)
+         "3", "2", "ORD-20260416-0001", "Y", "0",  # 승인 -> 부족분 안내 -> Y
+         "0"]
+    )
+    app = build_app(io=io, clock=clock, sample_path=sample_path, order_path=order_path, production_queue_path=production_queue_path)
+
+    app.run()
+
+    shown = "\n".join(io.shown)
+    assert "부족분 10" in shown
+    assert "실생산량 12" in shown  # ceil(10/0.9) = 12
+    updated_order = DpOrderRepository(path=order_path).find_all()[0]
+    assert updated_order.status == OrderStatus.PRODUCING.value
+    assert len(app.production_queue) == 1
+
+
 def test_main_menu_dispatch_uses_the_patched_production_and_monitor_menus(paths):
     """Regression test for a real bug found via manual QA: `App.__init__`
     builds `self._main_actions = {"5": self._production_menu, ...}`,
