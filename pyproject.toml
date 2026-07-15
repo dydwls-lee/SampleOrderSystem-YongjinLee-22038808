@@ -1,0 +1,14 @@
+[project]
+name = "sampleordersystem-yongjinlee-22038808"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = []
+
+[tool.pytest.ini_options]
+# Scope discovery to this integration layer's own tests. modules/ holds
+# independent submodule git repos, each with its own test suite and its
+# own top-level import names (model, controller, ...); collecting them
+# together with the root repo's tests from a single rootdir causes
+# import path collisions. Each submodule's tests are run from within its
+# own repo, not from here.
+testpaths = ["tests"]
