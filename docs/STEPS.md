@@ -98,7 +98,7 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 
 **scenario-tester 체크포인트**: "재고충분 승인 → CONFIRMED", "재고부족 승인 → PRODUCING+큐등록", "거절 → REJECTED" 3가지 시나리오.
 
-상태: ⬜ 대기
+상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 예정)
 
 ### Step 2-4 — 생산라인 조회 + 생산완료 자동전이 통합
 
