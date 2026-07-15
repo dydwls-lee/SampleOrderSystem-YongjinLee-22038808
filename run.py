@@ -24,7 +24,14 @@ def main() -> None:
     # Startup poll: complete any job that finished production while no
     # one was interacting with the app (e.g. across process restarts).
     app.production_scheduler.check_and_complete()
-    app.run()
+    try:
+        app.run()
+    except KeyboardInterrupt:
+        # Ctrl+C during a prompt() call would otherwise surface as a raw
+        # traceback. All state-changing operations already persist
+        # synchronously (data-persistence writes, ProductionScheduler.sync()),
+        # so there is nothing left to flush here — just exit cleanly.
+        app.io.show("\n프로그램을 종료합니다. (Ctrl+C)")
 
 
 if __name__ == "__main__":
