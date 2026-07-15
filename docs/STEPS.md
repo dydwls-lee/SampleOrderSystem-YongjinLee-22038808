@@ -133,14 +133,16 @@ Step 1(공통 기반: 어댑터/서비스/스케줄러)을 바탕으로, `consol
 **구현 목표**: `CONFIRMED` 목록 조회 → 선택 출고 → `RELEASE` 전이가 실제 데이터로 동작하도록 조립.
 
 **확인 체크리스트**
-- [ ] `CONFIRMED` 주문만 출고 대상으로 보이는지
-- [ ] 출고 처리 후 `RELEASE`로 전이되고 재조회 시 반영되는지
+- [x] `CONFIRMED` 주문만 출고 대상으로 보이는지 — scenario-tester가 실제 `app.run()` 경유로 확인 (RESERVED는 목록에 안 보임, 출고 후 목록에서 사라짐)
+- [x] 출고 처리 후 `RELEASE`로 전이되고 재조회 시 반영되는지 — `orders.json` 직접 확인
 
-**compliance-reviewer 체크포인트**: `CONFIRMED → RELEASE` 전이 규칙 외의 잘못된 상태에서 출고가 허용되지 않는지.
+**compliance-reviewer 체크포인트**: ✅ PASS — `release_controller`가 실제 JSON 어댑터에 정상 연결됨. Step 2-4의 `_main_actions` 버그 패턴이 여기 해당하는지 직접 추적해서 확인 — `_release_menu`는 `self.release_controller`를 호출 시점마다 즉석에서 조회(속성 접근은 항상 최신값)하는 구조라 애초에 패치가 필요 없는, 다른 버그 클래스임을 근거와 함께 확인. `CONFIRMED → RELEASE` 전이가 Controller/Model 양쪽에서 이중 방어됨.
 
-**scenario-tester 체크포인트**: "승인 → 출고 → RELEASE 확인" 시나리오. **(Step 2-4에서 발견한 교훈 반영)** 반드시 `app.run()`(실제 메뉴 디스패치 경로, `_main_actions` 경유)으로 구동할 것 — 컨트롤러 메서드나 `app._release_menu()`를 직접 호출하면 `_main_actions`가 옛날 참조를 들고 있는 종류의 버그를 놓칠 수 있음.
+**scenario-tester 체크포인트**: ✅ PASS — 반드시 `app.run()`(실제 메뉴 디스패치 경로)으로만 구동해 검증. 재고충분 승인→CONFIRMED→출고→RELEASE(`orders.json` 반영 확인), RESERVED 주문 출고 시도 거부, 이미 RELEASE된 주문 재출고 시도 거부, CONFIRMED 목록에 CONFIRMED만 표시 모두 확인.
 
-상태: 🔄 진행 중 (compliance-reviewer/scenario-tester 실행 예정)
+**개발 편의**: `scripts/seed_dummy_data.py step2-5` 추가 — CONFIRMED 1건(출고 가능) + RESERVED 1건(목록에 안 보여야 함)을 실제 승인 흐름으로 생성 (`[ACTION] a33db56`).
+
+상태: ✅ 완료 (사람 확인 완료)
 
 ### Step 2-6 — 모니터링 메뉴 통합
 
